@@ -1,0 +1,427 @@
+import axios from 'axios';
+
+export default class TransmissionClient {
+  constructor(config) {
+    this.config = config;
+    this.sessionId = null;
+    const scheme = config.useSSL ? 'https' : 'http';
+    const baseURL = `${scheme}://${config.host}:${config.port}${config.urlBase || '/transmission/rpc'}`;
+    this.http = axios.create({
+      baseURL,
+      auth: { username: config.username, password: config.password },
+      // 默认超时改为 10 秒，避免大量种子时超时
+      timeout: config.timeout || 10000,
+    });
+    // 重试次数
+    this.maxRetries = 1;
+  }
+
+  async initSession() {
+    try {
+      await this.http.post('', { method: 'session-get' });
+    } catch (e) {
+      if (e.response?.status === 409) {
+        this.sessionId = e.response.headers['x-transmission-session-id'];
+        return;
+      }
+      throw e;
+    }
+  }
+
+  async rpc(method, args = {}, retry = true, attempt = 0) {
+    if (!this.sessionId) await this.initSession();
+    try {
+      const res = await this.http.post(
+        '',
+        { method, arguments: args },
+        { headers: { 'X-Transmission-Session-Id': this.sessionId } }
+      );
+      if (res.data.result !== 'success') throw new Error(res.data.result || 'Transmission 请求失败');
+      return res.data.arguments;
+    } catch (e) {
+      // 处理 409 会话过期
+      if (e.response?.status === 409 && retry) {
+        this.sessionId = e.response.headers['x-transmission-session-id'];
+        return this.rpc(method, args, false, attempt);
+      }
+
+      // 处理超时，自动重试一次
+      if (e.code === 'ECONNABORTED' && attempt < this.maxRetries) {
+        console.warn(`Transmission 请求超时，正在重试 (${attempt + 1}/${this.maxRetries})`);
+        return this.rpc(method, args, retry, attempt + 1);
+      }
+
+      throw e;
+    }
+  }
+
+  /**
+   * 获取最近活跃的种子哈希列表（轻量查询）
+   * 注意：该方法返回自上次 RPC 调用以来有活动的种子，可能遗漏无活动但状态变化的种子。
+   * 需配合定期全量同步保证最终一致。
+   * @returns {Promise<string[]>}
+   */
+  async getRecentlyActiveHashes() {
+    const data = await this.rpc('torrent-get', {
+      fields: ['id', 'hashString'],
+      ids: 'recently-active',
+    });
+    return (data.torrents || []).map(t => t.hashString);
+  }
+
+  async getTorrents() {
+    const fields = [
+      'id', 'hashString', 'name', 'status', 'totalSize', 'sizeWhenDone',
+      'leftUntilDone', 'percentDone', 'rateDownload', 'rateUpload',
+      'uploadRatio', 'eta', 'addedDate', 'downloadDir', 'error',
+      'errorString', 'peersConnected', 'peersSendingToUs', 'peersGettingFromUs',
+      'uploadedEver', 'downloadedEver', 'doneDate', 'activityDate', 'secondsSeeding',
+      'secondsDownloading', 'comment', 'creator', 'dateCreated', 'downloadLimit',
+      'uploadLimit', 'peer-limit', 'fileStats', 'trackerStats', 'labels', 'group',
+      'pieceCount', 'isPrivate'
+    ];
+    const data = await this.rpc('torrent-get', { fields });
+    return (data.torrents || []).map(t => this.mapTorrent(t));
+  }
+
+  async getFiles(hash) {
+    const data = await this.rpc('torrent-get', {
+      fields: ['id', 'hashString', 'files', 'fileStats'],
+      ids: [hash],
+    });
+    const torrent = data.torrents?.[0];
+    if (!torrent) return [];
+    const files = torrent.files || [];
+    const stats = torrent.fileStats || [];
+    return files.map((f, index) => {
+      const stat = stats[index] || {};
+      return {
+        index,
+        name: f.name,
+        size: f.length || 0,
+        downloaded: f.bytesCompleted || 0,
+        priority: this.mapFilePriority(stat.priority),
+        wanted: stat.wanted === true,
+        progress: f.length > 0 ? (f.bytesCompleted / f.length) : 0,
+        availability: 0,
+      };
+    });
+  }
+
+  mapFilePriority(priority) {
+    if (priority === -1) return 'low';
+    if (priority === 0) return 'normal';
+    if (priority === 1) return 'high';
+    return 'normal';
+  }
+
+  async getTrackers(hash) {
+    const data = await this.rpc('torrent-get', {
+      fields: ['id', 'hashString', 'trackerStats'],
+      ids: [hash],
+    });
+    const torrent = data.torrents?.[0];
+    if (!torrent || !torrent.trackerStats) return [];
+    return torrent.trackerStats.map((t, index) => ({
+      tier: t.tier ?? index,
+      url: t.announce || t.host || '',
+      status: t.lastAnnounceSucceeded ? '成功' : (t.lastAnnounceResult || '未知'),
+      seeds: t.seederCount || 0,
+      peers: t.leecherCount || 0,
+      downloaded: t.downloadCount || 0,
+      message: t.lastAnnounceResult || '',
+    }));
+  }
+
+  async getPeers(hash) {
+    const data = await this.rpc('torrent-get', {
+      fields: ['id', 'hashString', 'peers'],
+      ids: [hash],
+    });
+    const torrent = data.torrents?.[0];
+    if (!torrent || !torrent.peers) return [];
+    return torrent.peers.map(p => ({
+      ip: p.address || '',
+      port: p.port || 0,
+      client: p.clientName || '',
+      progress: Number(p.progress) || 0,
+      downloadSpeed: p.rateToClient || 0,
+      uploadSpeed: p.rateToPeer || 0,
+      country: p.country || '',
+      flag: '',
+      isEncrypted: p.isEncrypted || false,
+      isIncoming: p.isIncoming || false,
+      downloaded: p.downloaded || 0,
+      uploaded: p.uploaded || 0,
+      files: [],
+    }));
+  }
+
+  /**
+   * 批量设置文件优先级和 wanted（一次 RPC）
+   * @param {string} hash
+   * @param {Object[]} fileChanges - [{ index, priority?, wanted? }, ...]
+   */
+  async setFilesOptions(hash, fileChanges) {
+    if (!fileChanges || fileChanges.length === 0) return;
+    const changesMap = new Map(fileChanges.map(c => [c.index, c]));
+    const torrent = await this.rpc('torrent-get', {
+      fields: ['id', 'hashString', 'files', 'fileStats'],
+      ids: [hash],
+    }).then(d => d.torrents?.[0]);
+    if (!torrent || !torrent.files) return;
+
+    const priorityMap = { 'low': -1, 'normal': 0, 'high': 1 };
+    const files = torrent.files.map((_, index) => {
+      const stat = torrent.fileStats?.[index] || {};
+      let priority = stat.priority ?? 0;
+      let wanted = stat.wanted ?? true;
+
+      const change = changesMap.get(index);
+      if (change) {
+        if (change.priority !== undefined) {
+          if (change.priority === 'skip') {
+            wanted = false;
+            // 保持原优先级
+          } else {
+            priority = priorityMap[change.priority] ?? 0;
+            wanted = true;
+          }
+        }
+        if (change.wanted !== undefined) {
+          wanted = change.wanted;
+        }
+      }
+
+      return { priority, wanted };
+    });
+
+    return this.rpc('torrent-set', { ids: [hash], files });
+  }
+
+  /**
+   * 设置文件优先级（基于 setFilesOptions 实现）
+   */
+  async setFilePriority(hash, fileIndices, priority) {
+    const fileChanges = fileIndices.map(index => ({ index, priority }));
+    return this.setFilesOptions(hash, fileChanges);
+  }
+
+  /**
+   * 设置文件 wanted 状态（基于 setFilesOptions 实现）
+   */
+  async setFileWanted(hash, fileIndices, wanted) {
+    const fileChanges = fileIndices.map(index => ({ index, wanted }));
+    return this.setFilesOptions(hash, fileChanges);
+  }
+
+  mapTorrent(t) {
+    const secondsDownloading = t.secondsDownloading || 0;
+    const secondsSeeding = t.secondsSeeding || 0;
+    const activeTime = secondsDownloading + secondsSeeding;
+
+    let tracker = null;
+    if (t.trackerStats && t.trackerStats.length > 0) {
+      tracker = t.trackerStats[0].announce || t.trackerStats[0].host || null;
+    }
+
+    const numFiles = t.fileStats ? t.fileStats.length : 0;
+    const downloadDir = t.downloadDir || '';
+    const contentPath = downloadDir ? `${downloadDir}/${t.name}` : t.name;
+
+    let tags = [];
+    if (Array.isArray(t.labels)) {
+      tags = t.labels.map(String);
+    } else if (typeof t.labels === 'string' && t.labels.trim()) {
+      tags = t.labels.split(',').map(s => s.trim()).filter(Boolean);
+    } else if (Array.isArray(t.group)) {
+      tags = t.group.map(String);
+    } else if (typeof t.group === 'string' && t.group.trim()) {
+      tags = [t.group];
+    }
+    tags = [...new Set(tags.filter(Boolean))];
+
+    const rawStatus = t.status;
+    const stopped = rawStatus === 0;
+    const checking = rawStatus === 2;
+
+    return {
+      hash: t.hashString,
+      name: t.name,
+      status: this.mapStatus(t.status, t.error),
+      progress: t.percentDone || 0,
+      size: t.totalSize || 0,
+      downloaded: t.downloadedEver || 0,
+      uploaded: t.uploadedEver || 0,
+      ratio: t.uploadRatio || 0,
+      downloadSpeed: t.rateDownload || 0,
+      uploadSpeed: t.rateUpload || 0,
+      eta: t.eta > 0 ? t.eta : -1,
+      addedOn: t.addedDate || 0,
+      doneDate: t.doneDate || 0,
+      lastActivity: t.activityDate || 0,
+      seedingTime: secondsSeeding,
+      activeTime: activeTime,
+      tracker: tracker,
+      numFiles: numFiles,
+      contentPath: contentPath,
+      downloadDir: downloadDir,
+      category: null,
+      comment: t.comment || null,
+      creator: t.creator || null,
+      dateCreated: t.dateCreated || 0,
+      downloadLimit: t.downloadLimit ? t.downloadLimit * 1024 : 0,
+      uploadLimit: t.uploadLimit ? t.uploadLimit * 1024 : 0,
+      maxConnections: t['peer-limit'] || 0,
+      sequentialDownload: false,
+      tags: tags,
+      peersConnected: t.peersConnected || 0,
+      error: t.error || 0,
+      errorString: t.errorString || '',
+      clientType: 'transmission',
+      numPieces: t.pieceCount || 0,
+      isPrivate: !!t.isPrivate,
+      stopped,
+      checking,
+      rawStatus,
+    };
+  }
+
+  mapStatus(status, error) {
+    if (error) return 'error';
+    const map = ['stopped', 'checking', 'checking', 'downloading', 'downloading', 'seeding', 'seeding'];
+    return map[status] || 'unknown';
+  }
+
+  async action(action, hashes, deleteData = false) {
+    const methodMap = {
+      start: 'torrent-start-now',
+      stop: 'torrent-stop',
+      remove: 'torrent-remove',
+      reannounce: 'torrent-reannounce',
+      verify: 'torrent-verify',
+    };
+    const method = methodMap[action];
+    if (!method) throw new Error('不支持的操作');
+    const args = { ids: hashes };
+    if (action === 'remove') args['delete-local-data'] = deleteData;
+    return this.rpc(method, args);
+  }
+
+  async addTorrent({ urls, fileBuffer, savePath }) {
+    const args = {};
+    if (urls) {
+      const list = urls.split('\n').map(s => s.trim()).filter(Boolean);
+      args.filename = list.length === 1 ? list[0] : list;
+    }
+    if (fileBuffer) args.metainfo = fileBuffer.toString('base64');
+    if (savePath) args['download-dir'] = savePath;
+    return this.rpc('torrent-add', args);
+  }
+
+  async getVersion() {
+    const data = await this.rpc('session-get');
+    return data.version || null;
+  }
+
+  async test() {
+    await this.rpc('session-get');
+  }
+
+  async setTags(hash, tags) {
+    return this.rpc('torrent-set', { ids: [hash], labels: tags });
+  }
+
+  async setLimits(hash, downloadLimit, uploadLimit) {
+    const args = { ids: [hash] };
+    if (downloadLimit !== undefined) args.downloadLimit = Math.floor(downloadLimit / 1024);
+    if (uploadLimit !== undefined) args.uploadLimit = Math.floor(uploadLimit / 1024);
+    return this.rpc('torrent-set', args);
+  }
+  async moveTorrents(hashes, savePath) {
+    return this.rpc('torrent-set-location', {
+      ids: hashes,
+      location: savePath,
+      move: true,
+    });
+  }
+  
+  async replaceTrackers(hashes, oldTracker, newTracker) {
+    const results = [];
+    for (const hash of hashes) {
+      const data = await this.rpc('torrent-get', {
+        fields: ['id', 'hashString', 'trackerStats'],
+        ids: [hash],
+      });
+      const torrent = data.torrents?.[0];
+      if (!torrent) continue;
+      const trackers = (torrent.trackerStats || []).map(t => t.announce || t.host).filter(Boolean);
+      const newTrackers = oldTracker
+        ? trackers.filter(t => t !== oldTracker).concat(newTracker)
+        : trackers.concat(newTracker);
+      const uniqueTrackers = [...new Set(newTrackers)];
+      // Transmission 通过设置 trackerReplace 参数实现
+      results.push(this.rpc('torrent-set', {
+        ids: [hash],
+        trackerReplace: uniqueTrackers.map((tracker, index) => [index, tracker]),
+      }));
+    }
+    await Promise.all(results);
+  }
+  
+  async getCategories() {
+    // Transmission 无分类概念，返回空数组
+    return [];
+  }
+  
+  async createCategory(name, savePath) {
+    throw new Error('Transmission 不支持分类');
+  }
+  
+  async renameCategory(oldName, newName) {
+    throw new Error('Transmission 不支持分类');
+  }
+  
+  async deleteCategory(name) {
+    throw new Error('Transmission 不支持分类');
+  }
+  
+  async getTags() {
+    const torrents = await this.getTorrents();
+    const tags = new Set();
+    torrents.forEach(t => t.tags?.forEach(tag => tags.add(tag)));
+    return [...tags];
+  }
+  
+  async createTag(name) {
+    // 通过设置空种子的标签来实现标签创建（Transmission 标签本质上是种子属性）
+    return { ok: true };
+  }
+  
+  async renameTag(oldName, newName) {
+    const torrents = await this.getTorrents();
+    for (const t of torrents) {
+      if (t.tags?.includes(oldName)) {
+        const newTags = t.tags.map(tag => tag === oldName ? newName : tag);
+        await this.setTags(t.hash, newTags);
+      }
+    }
+    return { ok: true };
+  }
+  
+  async deleteTag(name) {
+    const torrents = await this.getTorrents();
+    for (const t of torrents) {
+      if (t.tags?.includes(name)) {
+        const newTags = t.tags.filter(tag => tag !== name);
+        await this.setTags(t.hash, newTags);
+      }
+    }
+    return { ok: true };
+
+  } 
+   
+  async getSessionStats() {
+    return await this.rpc('session-stats');
+  }  
+}
