@@ -11,6 +11,10 @@ backend/config/secret.key
 backend/data/clients.json
 backend/data/navigation.json
 
+# Docker 本地配置与持久化数据（含密钥，勿入库）
+.env
+docker-data/
+
 # 运行时 / 系统文件
 *.log
 .DS_Store

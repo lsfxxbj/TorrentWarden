@@ -1,0 +1,22 @@
+# 依赖与构建产物：镜像内会重新 npm ci / npm run build
+**/node_modules/
+frontend/dist/
+backend/public/
+dist/
+
+# 版本库、本地工作区与文档（不参与镜像构建）
+.git/
+.gitignore
+.workbuddy/
+docs/
+README.md
+
+# 本地密钥、持久化数据与日志：绝不进入构建上下文
+.env
+.env.*
+backend/config/secret.key
+backend/data/
+docker-data/
+*.log
+.DS_Store
+Thumbs.db

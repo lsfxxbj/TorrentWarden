@@ -87,7 +87,80 @@ cd backend
 npm run start:prod   # 先构建前端，再由 Express 提供静态文件
 ```
 
-也可设置环境变量 `FRONTEND_DIST` 指向已有的前端构建目录。仓库提供 `backend/Dockerfile`，部署时请按实际环境挂载配置与数据目录。
+也可设置环境变量 `FRONTEND_DIST` 指向已有的前端构建目录。使用容器部署请参见 [Docker 部署](#docker-部署)。
+
+## Docker 部署
+
+`backend/Dockerfile` 采用两阶段构建：第一阶段构建前端，第二阶段只安装后端运行依赖，并把前端产物放到 `/app/public`，由 Express 同时托管页面与 `/api`。仓库另附 `docker-compose.yml` 与 `.dockerignore`。
+
+### 构建镜像
+
+> 构建上下文必须是**项目根目录**：Dockerfile 内同时引用了 `frontend/` 与 `backend/`，需显式指定 `-f`。
+
+```bash
+docker build -f backend/Dockerfile -t torrentwarden:latest .
+```
+
+### 运行（docker run）
+
+```bash
+# 生成主密钥并妥善保存；丢失后已加密的实例密码将无法解密
+openssl rand -hex 32
+
+docker run -d \
+  --name torrentwarden \
+  -p 3000:3000 \
+  -e APP_SECRET=<上一步生成的 64 位十六进制字符串> \
+  -v "$PWD/docker-data/config:/app/config" \
+  -v "$PWD/docker-data/data:/app/data" \
+  --restart unless-stopped \
+  torrentwarden:latest
+```
+
+访问 `http://<宿主机 IP>:3000`。
+
+### 运行（Compose，推荐）
+
+```bash
+# 在项目根目录创建 .env（.env 已被 .gitignore 排除）
+printf 'APP_SECRET=%s\n' "$(openssl rand -hex 32)" > .env
+
+docker compose up -d --build
+docker compose logs -f
+```
+
+`docker-compose.yml` 已配置端口映射、两个持久化卷、健康检查与重启策略；未设置 `APP_SECRET` 时 Compose 会直接报错，避免生成一次性密钥。
+
+### 持久化路径
+
+| 容器路径 | 内容 | 说明 |
+| --- | --- | --- |
+| `/app/public` | 前端构建产物 | 镜像内置（`FRONTEND_DIST=/app/public`），无需挂载 |
+| `/app/config` | `settings.json`、`secret.key` | **必须持久化**：密钥变化会导致已保存的实例密码解密失败、启动报错 |
+| `/app/data` | `clients.json`、`navigation.json`、`icons/` | **必须持久化**：实例配置、导航项与图标 |
+
+文件不存在时程序会自行创建默认配置、空的实例/导航列表与随机密钥。若设置了 `APP_SECRET`，密钥不再落盘，此时 `/app/config` 仅保存 `settings.json`。
+
+### 环境变量
+
+| 变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `APP_SECRET` | 无 | 加密主密钥，强烈建议显式设置 |
+| `PORT` | `3000` | 监听端口；修改时需同步调整端口映射 |
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | CORS 白名单（逗号分隔）。容器内前后端同源，一般无需修改 |
+| `FRONTEND_DIST` | `/app/public`（镜像内已设） | 前端静态目录 |
+| `CONFIG_FILE` / `DATA_FILE` / `NAVIGATION_FILE` | `/app/config/settings.json`、`/app/data/*.json` | 自定义文件路径 |
+
+### 连接下载器
+
+- 下载器在局域网（例如 `192.168.1.9`）：默认 bridge 网络可直接访问，在「实例管理」中照常填写地址。
+- 下载器在宿主机且只监听 `127.0.0.1`：Linux 可用 `network_mode: host`，或添加 `--add-host=host.docker.internal:host-gateway` 并把主机填为 `host.docker.internal`；Docker Desktop 可直接使用 `host.docker.internal`。
+
+### 注意
+
+- 镜像默认以 `root` 运行；对外暴露前请配置反向代理、访问控制并按需改为非 root 用户。
+- 容器内的导航图标缓存目录与 `/icons` 静态目录不一致，远程图标自动本地化在容器部署下可能不生效；如需该功能，建议以非容器方式运行或自行调整 Dockerfile 中的目录映射。
+- 升级时保留 `docker-data/` 与 `.env`，重新 `docker compose up -d --build` 即可；**不要删除 `/app/config/secret.key` 或更换 `APP_SECRET`**。
 
 ## 配置
 
