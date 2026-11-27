@@ -45,7 +45,10 @@ backend/
     clients/                         # QBittorrentClient / TransmissionClient 适配器
     models/                          # 实例、导航项的本地 JSON 存储
     utils/                           # 配置、加解密、异步包装
-  config/settings.json               # 缓存 TTL 等默认配置
+  config/settings.json               # 缓存 TTL 等默认配置（入库）
+  config/navigation.json             # 导航项（入库，请按需修改其中的站点信息）
+  config/secret.key                  # 加密主密钥（本地生成，不入库）
+  data/                              # 运行时数据：实例凭据与图标缓存（整个目录不入库）
   Dockerfile
 frontend/
   src/
@@ -136,10 +139,10 @@ docker compose logs -f
 | 容器路径 | 内容 | 说明 |
 | --- | --- | --- |
 | `/app/public` | 前端构建产物 | 镜像内置（`FRONTEND_DIST=/app/public`），无需挂载 |
-| `/app/config` | `settings.json`、`secret.key` | **必须持久化**：密钥变化会导致已保存的实例密码解密失败、启动报错 |
-| `/app/data` | `clients.json`、`navigation.json`、`icons/` | **必须持久化**：实例配置、导航项与图标 |
+| `/app/config` | `settings.json`、`navigation.json`、`secret.key` | **必须持久化**：导航项与密钥；密钥变化会导致已保存的实例密码解密失败、启动报错 |
+| `/app/data` | `clients.json`、`icons/` | **必须持久化**：实例凭据与图标缓存 |
 
-文件不存在时程序会自行创建默认配置、空的实例/导航列表与随机密钥。若设置了 `APP_SECRET`，密钥不再落盘，此时 `/app/config` 仅保存 `settings.json`。
+仓库已提供 `backend/config/settings.json` 与 `backend/config/navigation.json`；镜像不会内置这两份配置（见 `.dockerignore`），容器内由持久化卷提供，文件不存在时程序会自动创建默认配置、空列表与随机密钥。若设置了 `APP_SECRET`，密钥不再落盘，此时 `/app/config` 保存 `settings.json` 与 `navigation.json`。
 
 ### 环境变量
 
@@ -149,7 +152,9 @@ docker compose logs -f
 | `PORT` | `3000` | 监听端口；修改时需同步调整端口映射 |
 | `ALLOWED_ORIGINS` | `http://localhost:5173` | CORS 白名单（逗号分隔）。容器内前后端同源，一般无需修改 |
 | `FRONTEND_DIST` | `/app/public`（镜像内已设） | 前端静态目录 |
-| `CONFIG_FILE` / `DATA_FILE` / `NAVIGATION_FILE` | `/app/config/settings.json`、`/app/data/*.json` | 自定义文件路径 |
+| `CONFIG_FILE` | `/app/config/settings.json` | 应用默认配置文件路径 |
+| `DATA_FILE` | `/app/data/clients.json` | 实例凭据文件路径 |
+| `NAVIGATION_FILE` | `/app/config/navigation.json` | 导航项文件路径 |
 
 ### 连接下载器
 
@@ -160,16 +165,18 @@ docker compose logs -f
 
 - 镜像默认以 `root` 运行；对外暴露前请配置反向代理、访问控制并按需改为非 root 用户。
 - 容器内的导航图标缓存目录与 `/icons` 静态目录不一致，远程图标自动本地化在容器部署下可能不生效；如需该功能，建议以非容器方式运行或自行调整 Dockerfile 中的目录映射。
+- **从旧版本升级**：导航数据已由 `data/` 迁到 `config/`。若 `docker-data/data/navigation.json` 仍存在，请先把它移动到 `docker-data/config/navigation.json`，否则升级后导航项会显示为空（本地运行同理，移动 `backend/data/navigation.json` → `backend/config/navigation.json`）。
 - 升级时保留 `docker-data/` 与 `.env`，重新 `docker compose up -d --build` 即可；**不要删除 `/app/config/secret.key` 或更换 `APP_SECRET`**。
 
 ## 配置
 
 - 客户端实例在应用内通过「实例管理」添加，数据保存到 `backend/data/clients.json`，密码经 AES-256-CBC 加密后落盘。
+- 导航项在应用内通过「导航」页面维护，数据保存到 `backend/config/navigation.json`；仓库附带的这份含真实站点配置，请按需修改。
 - 加密主密钥来自环境变量 `APP_SECRET`；未设置时会在 `backend/config/secret.key` 自动生成。
 - 缓存与刷新间隔等默认值见 `backend/config/settings.json`，也可在应用内「设置」中调整。
 - 可选环境变量：`PORT`（默认 `3000`）、`ALLOWED_ORIGINS`（CORS 白名单，逗号分隔）、`FRONTEND_DIST`、`CONFIG_FILE`、`DATA_FILE`、`NAVIGATION_FILE`、`APP_SECRET`。
 
-> **请勿把 `backend/config/secret.key`、`backend/data/clients.json`、`backend/data/navigation.json` 提交到版本库**；仓库已通过 `.gitignore` 排除它们。clone 后首次启动会自动生成密钥与空数据文件。
+> `backend/data/` 整个目录与 `backend/config/secret.key` 不入库。`backend/config/navigation.json` 随仓库提供，含真实站点域名与 tracker 地址；该文件已被 git 追踪，在应用内改动后会出现在 `git status` 中，提交前请核对内容。clone 后首次启动会自动生成密钥与空实例列表。
 
 ## 接口概览
 

@@ -8,7 +8,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
-const DATA_FILE = process.env.NAVIGATION_FILE || path.join(PROJECT_ROOT, 'data', 'navigation.json');
+// 导航项属于用户配置，保存在 config/ 下；data/ 只放运行时数据（实例凭据与图标缓存）
+const DATA_FILE = process.env.NAVIGATION_FILE || path.join(PROJECT_ROOT, 'config', 'navigation.json');
 const ICON_DIR = path.resolve(__dirname, '..', '..', '..', 'frontend', 'src', 'assets', 'siteicons');
 
 let navigationItems = [];

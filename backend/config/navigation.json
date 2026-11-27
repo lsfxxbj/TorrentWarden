@@ -1,0 +1,20 @@
+[
+  {
+    "id": "bf524bca-879f-4616-ace8-48b7bcd4dd8e",
+    "name": "tangpt",
+    "nickname": "不可躺",
+    "iconUrl": "tangpt.ico",
+    "domains": [
+      "https://www.tangpt.top/"
+    ],
+    "trackers": [
+      "https://www.tangpt.top/announce.php"
+    ],
+    "openDate": "2025-11-10",
+    "closeDate": "",
+    "online": true,
+    "owned": true,
+    "sortOrder": 1,
+    "createdAt": "2026-08-30 17:02:27"
+  }
+]
