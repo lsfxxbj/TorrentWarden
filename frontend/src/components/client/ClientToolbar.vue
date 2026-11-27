@@ -202,7 +202,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onBeforeUnmount } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Fold, Expand, Refresh, Select, Setting } from '@element-plus/icons-vue';
 import { useInstancesStore } from '../../stores/instances';
@@ -257,9 +257,13 @@ function handleSearchInput(value) {
 }
 
 function handleSearchClear() {
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = null;
   searchInput.value = '';
   torrentsStore.setSearchQuery('');
 }
+
+onBeforeUnmount(() => clearTimeout(searchDebounceTimer));
 
 async function handleManualRefresh() {
   if (!instancesStore.currentId) return;
@@ -347,6 +351,8 @@ async function handleBatchRemove() {
     ElMessage.warning('请先选择任务');
     return;
   }
+  // 先单独处理确认框：区分「仅删除任务(cancel)」「关闭弹窗(close)」「确认删除文件」
+  let deleteFiles = true;
   try {
     await ElMessageBox.confirm(
       '是否同时删除本地文件？',
@@ -358,11 +364,19 @@ async function handleBatchRemove() {
         distinguishCancelAndClose: true,
       }
     );
-    await torrentsStore.executeBatchAction('remove', true);
   } catch (action) {
     if (action === 'cancel') {
-      await torrentsStore.executeBatchAction('remove', false);
+      deleteFiles = false;
+    } else {
+      return;
     }
+  }
+
+  // 统一执行删除并捕获异常，避免 catch 分支内的 await 产生未处理 rejection
+  try {
+    await torrentsStore.executeBatchAction('remove', deleteFiles);
+  } catch (e) {
+    // 错误提示已由全局拦截器处理
   }
 }
 </script>

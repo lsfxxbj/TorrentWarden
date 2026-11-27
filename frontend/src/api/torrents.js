@@ -1,6 +1,8 @@
 // api/torrents.js
 import http from './http';
 
+const enc = encodeURIComponent;
+
 export const getTorrents = (instanceId) => http.get(`/instances/${instanceId}/torrents`);
 export const getAllTorrents = () => http.get('/torrents/all');
 export const actionTorrents = (instanceId, data) => http.post(`/instances/${instanceId}/torrents/action`, data);
@@ -20,7 +22,6 @@ export const setFilePriority = (instanceId, hash, data) =>
 export const setFileWanted = (instanceId, hash, data) =>
   http.post(`/instances/${instanceId}/torrents/${hash}/files/wanted`, data);
 
-// 新增：批量文件操作
 export const setFilesOptions = (instanceId, hash, data) =>
   http.post(`/instances/${instanceId}/torrents/${hash}/files/options`, data);
 
@@ -42,11 +43,12 @@ export const getCategories = (instanceId) =>
 export const createCategory = (instanceId, data) =>
   http.post(`/instances/${instanceId}/categories`, data);
 
+// 分类/标签名可能含 /、?、# 等字符，必须编码后再拼进路径
 export const renameCategory = (instanceId, oldName, newName) =>
-  http.put(`/instances/${instanceId}/categories/${oldName}`, { newName });
+  http.put(`/instances/${instanceId}/categories/${enc(oldName)}`, { newName });
 
 export const deleteCategory = (instanceId, name) =>
-  http.delete(`/instances/${instanceId}/categories/${name}`);
+  http.delete(`/instances/${instanceId}/categories/${enc(name)}`);
 
 export const getTags = (instanceId) =>
   http.get(`/instances/${instanceId}/tags`);
@@ -55,23 +57,16 @@ export const createTag = (instanceId, data) =>
   http.post(`/instances/${instanceId}/tags`, data);
 
 export const renameTag = (instanceId, oldName, newName) =>
-  http.put(`/instances/${instanceId}/tags/${oldName}`, { newName });
+  http.put(`/instances/${instanceId}/tags/${enc(oldName)}`, { newName });
 
 export const deleteTag = (instanceId, name) =>
-  http.delete(`/instances/${instanceId}/tags/${name}`);
+  http.delete(`/instances/${instanceId}/tags/${enc(name)}`);
 
-// ========== 新增：聚合增量与统计接口 ==========
+// ========== 聚合增量与统计接口 ==========
 
-// 聚合增量：获取所有实例的增量变化（哈希列表）
 export const getAllIncremental = () => http.get('/torrents/all/incremental');
-
-// 批量获取完整种子信息（按实例+哈希）
 export const getByHashes = (data) => http.post('/torrents/all/by-hashes', data);
-
-// 仪表盘聚合统计
 export const getAggregateSummary = () => http.get('/aggregate/summary');
-
-// 辅种聚合分页
 export const getAggregateCrossSeed = (params) =>
   http.get('/aggregate/cross-seed', { params });
 

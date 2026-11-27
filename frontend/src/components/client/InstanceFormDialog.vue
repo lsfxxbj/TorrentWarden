@@ -133,18 +133,29 @@ function onTypeChange(type) {
 }
 
 async function testConnection() {
-  await formRef.value.validate();
+  // 表单校验失败会 reject，必须单独捕获，否则成为未处理 rejection
+  try {
+    await formRef.value.validate();
+  } catch {
+    return;
+  }
   try {
     await testInstance({
       id: props.instance?.id,
       ...form,
     });
     ElMessage.success('连接成功');
-  } catch {}
+  } catch (e) {
+    // 错误提示已由全局拦截器处理
+  }
 }
 
 async function save() {
-  await formRef.value.validate();
+  try {
+    await formRef.value.validate();
+  } catch {
+    return;
+  }
   saving.value = true;
   try {
     if (props.instance?.id) {
@@ -154,6 +165,8 @@ async function save() {
     }
     ElMessage.success('保存成功');
     emit('update:visible', false);
+  } catch (e) {
+    // 错误提示已由全局拦截器处理
   } finally {
     saving.value = false;
   }

@@ -2,7 +2,6 @@
   "cache": {
     "ttl": {
       "fullTorrents": 30000,
-      "transmissionSnapshot": 600000,
       "summaryInstances": 10000,
       "summaryTracker": 60000,
       "crossSeed": 30000

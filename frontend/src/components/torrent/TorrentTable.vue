@@ -142,8 +142,7 @@ import {
   formatLimit,
 } from '../../utils/format';
 import { useClipboard } from '../../composables/useClipboard';
-import transmissionIcon from '../../assets/icons/transmission.svg';
-import qbittorrentIcon from '../../assets/icons/qbittorrent.svg';
+import { statusColorOf, iconOf } from '../../utils/instance-status';
 
 const instancesStore = useInstancesStore();
 const torrentsStore = useTorrentsStore();
@@ -192,19 +191,11 @@ function getInstanceById(instanceId) {
 }
 
 function getInstanceIcon(instanceId) {
-  const inst = getInstanceById(instanceId);
-  if (!inst) return '';
-  return inst.type === 'transmission' ? transmissionIcon : qbittorrentIcon;
+  return iconOf(getInstanceById(instanceId));
 }
 
 function getInstanceStatusClass(instanceId) {
-  const inst = getInstanceById(instanceId);
-  if (!inst) return 'gray';
-  if (!inst.enabled) return 'gray';
-  const version = inst.clientVersion;
-  if (version) return 'green';
-  if (version === null) return 'red';
-  return 'gray';
+  return statusColorOf(getInstanceById(instanceId));
 }
 // =====================================================
 

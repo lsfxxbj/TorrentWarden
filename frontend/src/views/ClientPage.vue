@@ -44,7 +44,7 @@
     <!-- 对话框 -->
     <InstanceFormDialog v-model:visible="instanceDialogVisible" :instance="editingInstance" />
     <AddTorrentDialog v-model:visible="addTorrentVisible" />
-    <ClientSettingsDialog v-model="settingsVisible" />
+    <ClientSettingsDialog v-model:visible="settingsVisible" />
     <MoveTorrentDialog v-model:visible="moveTorrentVisible" />
     <CategoryManagerDialog v-model:visible="categoryManagerVisible" />
     <TagManagerDialog v-model:visible="tagManagerVisible" />
@@ -121,14 +121,18 @@ const { startResize: startDetailResize } = useResizable({
   minSize: DETAIL_MIN_HEIGHT,
 });
 
+let disposed = false;
+
 onMounted(async () => {
   await instancesStore.fetchInstances();
+  if (disposed) return;
   if (instancesStore.currentId) {
     await torrentsStore.fetchTorrents(instancesStore.currentId);
   }
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   torrentsStore.stopAutoRefresh();
 });
 </script>

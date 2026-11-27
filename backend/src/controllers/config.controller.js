@@ -14,17 +14,20 @@ export const updateAppConfig = asyncHandler(async (req, res) => {
     throw err;
   }
   // 只允许更新 cache.ttl 部分（高级设置）
-  const allowedKeys = ['fullTorrents', 'transmissionSnapshot', 'summaryInstances', 'summaryTracker', 'crossSeed'];
+  const allowedKeys = ['fullTorrents', 'summaryInstances', 'summaryTracker', 'crossSeed'];
   if (newConfig.cache && newConfig.cache.ttl) {
     const ttlPatch = newConfig.cache.ttl;
     const sanitized = {};
     for (const key of allowedKeys) {
-      if (ttlPatch[key] !== undefined) {
-        const val = Number(ttlPatch[key]);
-        if (!isNaN(val) && val > 0) {
-          sanitized[key] = val;
-        }
+      if (ttlPatch[key] === undefined) continue;
+      const val = Number(ttlPatch[key]);
+      // Number('Infinity') 有限性检查，避免把 TTL 写成永不过期；非法值明确报错而非静默丢弃
+      if (!Number.isFinite(val) || val <= 0 || val > 86400000) {
+        const err = new Error(`${key} 必须是 1 ~ 86400000 之间的数字`);
+        err.status = 400;
+        throw err;
       }
+      sanitized[key] = val;
     }
     updateConfig({ cache: { ttl: sanitized } });
   } else {

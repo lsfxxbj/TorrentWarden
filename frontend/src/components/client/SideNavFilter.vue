@@ -24,7 +24,6 @@
           @select-all-instances="handleSelectAllInstances"
           @set-all-default="setAllAsDefault"
           @edit-instance="$emit('edit-instance', $event)"
-          @set-default="instancesStore.setDefault"
         />
       </el-collapse-item>
 
@@ -139,79 +138,41 @@ const serverAddress = window.location.origin;
 // ==================== 聚合统计（同步计算，无防抖） ====================
 const statsMap = computed(() => {
   const map = {};
-  const initStat = (key) => { map[key] = { count: 0, totalSize: 0 }; };
+  const initStat = (key) => { if (!map[key]) map[key] = { count: 0, totalSize: 0 }; };
+  const add = (key, t) => {
+    initStat(key);
+    map[key].count++;
+    map[key].totalSize += t.size || 0;
+  };
 
   initStat('all:null');
   ['active', 'downloading', 'seeding', 'stopped', 'checking', 'error', 'warning'].forEach(s => initStat(`status:${s}`));
 
-  const trackerHosts = new Set();
-  const categories = new Set();
-  const tags = new Set();
   const notificationCategories = new Set(ERROR_RULES.map(r => r.category));
   notificationCategories.add('其他错误');
-
-  torrentsStore.list.forEach(t => {
-    const host = extractTrackerHost(t.tracker);
-    if (host) trackerHosts.add(host);
-    if (t.category) categories.add(t.category);
-    if (t.tags && t.tags.length) t.tags.forEach(tag => tags.add(tag));
-  });
-
-  trackerHosts.forEach(h => initStat(`server:${h}`));
-  categories.forEach(c => initStat(`category:${c}`));
-  tags.forEach(t => initStat(`tag:${t}`));
   notificationCategories.forEach(c => initStat(`notification:${c}`));
 
-  torrentsStore.list.forEach(t => {
-    map['all:null'].count++;
-    map['all:null'].totalSize += t.size || 0;
+  // 单次遍历：动态维度（站点/分类/标签）按需登记，同时完成计数
+  for (const t of torrentsStore.list) {
+    add('all:null', t);
 
     const status = t.status;
-    if (map[`status:${status}`]) {
-      map[`status:${status}`].count++;
-      map[`status:${status}`].totalSize += t.size || 0;
-    }
-
-    if (t.downloadSpeed > 0 || t.uploadSpeed > 0) {
-      map['status:active'].count++;
-      map['status:active'].totalSize += t.size || 0;
-    }
-
-    if (status === 'error' || (t.error !== 0 && t.error != null)) {
-      map['status:error'].count++;
-      map['status:error'].totalSize += t.size || 0;
-    }
-    if (status === 'unknown' || (t.error !== 0 && t.error != null && status !== 'error')) {
-      map['status:warning'].count++;
-      map['status:warning'].totalSize += t.size || 0;
-    }
+    if (map[`status:${status}`]) add(`status:${status}`, t);
+    if (t.downloadSpeed > 0 || t.uploadSpeed > 0) add('status:active', t);
+    if (status === 'error' || (t.error !== 0 && t.error != null)) add('status:error', t);
+    if (status === 'unknown' || (t.error !== 0 && t.error != null && status !== 'error')) add('status:warning', t);
 
     const host = extractTrackerHost(t.tracker);
-    if (host && map[`server:${host}`]) {
-      map[`server:${host}`].count++;
-      map[`server:${host}`].totalSize += t.size || 0;
-    }
-
-    if (t.category && map[`category:${t.category}`]) {
-      map[`category:${t.category}`].count++;
-      map[`category:${t.category}`].totalSize += t.size || 0;
-    }
-
-    if (t.tags && t.tags.length) {
-      t.tags.forEach(tag => {
-        if (map[`tag:${tag}`]) {
-          map[`tag:${tag}`].count++;
-          map[`tag:${tag}`].totalSize += t.size || 0;
-        }
-      });
-    }
+    if (host) add(`server:${host}`, t);
+    if (t.category) add(`category:${t.category}`, t);
+    if (t.tags?.length) t.tags.forEach(tag => add(`tag:${tag}`, t));
 
     const errorCategory = getErrorCategory(t);
-    if (errorCategory && map[`notification:${errorCategory}`]) {
-      map[`notification:${errorCategory}`].count++;
-      map[`notification:${errorCategory}`].totalSize += t.size || 0;
+    // 只统计预定义分类，避免未知分类动态创建额外 key（与原逻辑等价）
+    if (errorCategory && notificationCategories.has(errorCategory)) {
+      add(`notification:${errorCategory}`, t);
     }
-  });
+  }
 
   for (const key in map) {
     const stat = map[key];

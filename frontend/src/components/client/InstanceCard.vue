@@ -87,6 +87,7 @@ import { StarFilled, Setting, Loading } from '@element-plus/icons-vue';
 import { ElMessageBox, ElMessage } from 'element-plus';
 import { useInstancesStore } from '../../stores/instances';
 import { useTorrentsStore } from '../../stores/torrents';
+import { statusColorOf, statusTextOf } from '../../utils/instance-status';
 
 const props = defineProps({
   instance: { type: Object, required: true },
@@ -94,27 +95,13 @@ const props = defineProps({
   active: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['select', 'edit', 'set-default']);
+const emit = defineEmits(['select', 'edit']);
 const instancesStore = useInstancesStore();
 const torrentsStore = useTorrentsStore();
 const deleting = ref(false);
 
-const statusColor = computed(() => {
-  if (!props.instance.enabled) return 'gray';
-  const version = props.instance.clientVersion;
-  if (version) return 'green';
-  if (version === null) return 'red';
-  return 'gray';
-});
-
-const statusText = computed(() => {
-  if (!props.instance.enabled) return '已禁用';
-  switch (statusColor.value) {
-    case 'green': return '在线';
-    case 'red': return '离线';
-    default: return '未知';
-  }
-});
+const statusColor = computed(() => statusColorOf(props.instance));
+const statusText = computed(() => statusTextOf(props.instance));
 
 function handleSelect() {
   if (deleting.value) return;

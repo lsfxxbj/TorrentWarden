@@ -1,6 +1,11 @@
 import axios from 'axios';
 import FormData from 'form-data';
 
+// qBittorrent 文件优先级数值：0=不下载, 1=普通, 2=高, 6=最高, 7=混合
+// UI 的 low/normal/high 统一映射到 1/2/6；读回时用同一张表反向映射，保证往返一致
+const PRIORITY_TO_QB = { skip: 0, low: 1, normal: 2, high: 6 };
+const QB_TO_PRIORITY = { 0: 'skip', 1: 'low', 2: 'normal', 6: 'high', 7: 'normal' };
+
 export default class QBittorrentClient {
   constructor(config) {
     this.config = config;
@@ -87,10 +92,7 @@ export default class QBittorrentClient {
   }
 
   mapFilePriority(priority) {
-    if (priority === 0) return 'skip';
-    if (priority === 1) return 'normal';
-    if (priority >= 2) return 'high';
-    return 'normal';
+    return QB_TO_PRIORITY[priority] || 'normal';
   }
 
   async getTrackers(hash) {
@@ -138,64 +140,49 @@ export default class QBittorrentClient {
   }
 
   async setFilePriority(hash, fileIndices, priority) {
-    const priorityMap = { 'skip': 0, 'low': 1, 'normal': 2, 'high': 6 };
-    const prio = priorityMap[priority] ?? 2;
     const data = new URLSearchParams();
     data.append('hash', hash);
     data.append('id', fileIndices.join('|'));
-    data.append('priority', prio);
+    data.append('priority', String(PRIORITY_TO_QB[priority] ?? PRIORITY_TO_QB.normal));
     return this.request('post', '/api/v2/torrents/filePrio', data);
   }
 
   async setFileWanted(hash, fileIndices, wanted) {
-    const files = await this.getFiles(hash);
-    for (const index of fileIndices) {
-      const file = files.find(f => f.index === index);
-      const originalPriority = file?.priority || 'normal';
-      const priorityMap = { skip: 0, low: 1, normal: 2, high: 6 };
-      const priorityValue = wanted ? (priorityMap[originalPriority] ?? 2) : 0;
-      const data = new URLSearchParams();
-      data.append('hash', hash);
-      data.append('id', String(index));
-      data.append('priority', String(priorityValue));
-      await this.request('post', '/api/v2/torrents/filePrio', data);
-    }
+    return this.setFilesOptions(hash, fileIndices.map(index => ({ index, wanted })));
   }
 
   async setFilesOptions(hash, fileChanges) {
     if (!fileChanges || fileChanges.length === 0) return;
-    const priorityGroups = new Map();
-    const wantedTrue = [];
-    const wantedFalse = [];
 
+    // 先读一次当前状态：只改 wanted 时不能覆盖用户原有优先级，
+    // 且 priority 与 wanted=false 同时出现时必须以「不下载」为准。
+    const current = await this.getFiles(hash);
+    const byIndex = new Map(current.map(f => [f.index, f]));
+
+    const groups = new Map(); // 目标优先级数值 -> 文件索引
     for (const change of fileChanges) {
-      if (change.priority !== undefined) {
-        if (!priorityGroups.has(change.priority)) {
-          priorityGroups.set(change.priority, []);
-        }
-        priorityGroups.get(change.priority).push(change.index);
+      const existing = byIndex.get(change.index);
+      const currentValue = PRIORITY_TO_QB[existing?.priority] ?? PRIORITY_TO_QB.normal;
+      let value;
+      if (change.wanted === false) {
+        value = PRIORITY_TO_QB.skip;
+      } else if (change.priority !== undefined) {
+        value = PRIORITY_TO_QB[change.priority] ?? PRIORITY_TO_QB.normal;
+      } else if (change.wanted === true) {
+        value = currentValue === PRIORITY_TO_QB.skip ? PRIORITY_TO_QB.normal : currentValue;
+      } else {
+        value = currentValue;
       }
-      if (change.wanted !== undefined) {
-        if (change.wanted) wantedTrue.push(change.index);
-        else wantedFalse.push(change.index);
-      }
+      if (!groups.has(value)) groups.set(value, []);
+      groups.get(value).push(change.index);
     }
 
-    for (const [priority, indices] of priorityGroups.entries()) {
-      await this.setFilePriority(hash, indices, priority);
-    }
-
-    if (wantedTrue.length > 0) {
-      const indicesOnlyWanted = wantedTrue.filter(i => !fileChanges.some(c => c.index === i && c.priority !== undefined));
-      if (indicesOnlyWanted.length > 0) {
-        await this.setFilePriority(hash, indicesOnlyWanted, 'normal');
-      }
-    }
-    if (wantedFalse.length > 0) {
-      const indicesOnlyUnwanted = wantedFalse.filter(i => !fileChanges.some(c => c.index === i && c.priority !== undefined));
-      if (indicesOnlyUnwanted.length > 0) {
-        await this.setFilePriority(hash, indicesOnlyUnwanted, 'skip');
-      }
+    for (const [value, indices] of groups.entries()) {
+      const data = new URLSearchParams();
+      data.append('hash', hash);
+      data.append('id', indices.join('|'));
+      data.append('priority', String(value));
+      await this.request('post', '/api/v2/torrents/filePrio', data);
     }
   }
 
@@ -306,10 +293,7 @@ export default class QBittorrentClient {
     return await this.request('get', '/api/v2/app/version');
   }
 
-    /**
-   * 获取传输信息（用于仪表盘统计）
-   * 返回 { downloadSpeed, uploadSpeed, torrentCount }
-   */
+  /** 获取传输信息（用于仪表盘统计） */
   async getTransferInfo() {
     const data = await this.request('get', '/api/v2/transfer/info');
     return {
@@ -318,7 +302,7 @@ export default class QBittorrentClient {
       torrentCount: data.nb_torrents || 0,
     };
   }
-  
+
   async test() {
     await this.login();
     await this.request('get', '/api/v2/app/version');
@@ -352,11 +336,10 @@ export default class QBittorrentClient {
     data.append('location', savePath);
     return this.request('post', '/api/v2/torrents/setLocation', data);
   }
-  
+
   async replaceTrackers(hashes, oldTracker, newTracker) {
-    const torrents = await this.getTorrents();
-    const targetHashes = torrents.filter(t => hashes.includes(t.hash)).map(t => t.hash);
-    for (const hash of targetHashes) {
+    // hashes 已由调用方按实例筛选，无需再拉全量种子做二次过滤
+    for (const hash of hashes) {
       const trackers = await this.getTrackers(hash);
       const urls = trackers.map(t => t.url);
       if (oldTracker && !urls.includes(oldTracker)) continue;
@@ -372,47 +355,46 @@ export default class QBittorrentClient {
       await this.request('post', '/api/v2/torrents/addTrackers', addData);
     }
   }
-  
+
   async getCategories() {
     return await this.request('get', '/api/v2/torrents/categories');
   }
-  
+
   async createCategory(name, savePath) {
     const data = new URLSearchParams();
     data.append('category', name);
     if (savePath) data.append('savePath', savePath);
     return this.request('post', '/api/v2/torrents/createCategory', data);
   }
-  
+
   async renameCategory(oldName, newName) {
     const data = new URLSearchParams();
     data.append('category', oldName);
     data.append('newName', newName);
     return this.request('post', '/api/v2/torrents/renameCategory', data);
   }
-  
+
   async deleteCategory(name) {
     const data = new URLSearchParams();
     data.append('categories', name);
     return this.request('post', '/api/v2/torrents/removeCategories', data);
   }
-  
+
   async getTags() {
     return await this.request('get', '/api/v2/torrents/tags');
   }
-  
+
   async createTag(name) {
     const data = new URLSearchParams();
     data.append('tags', name);
     return this.request('post', '/api/v2/torrents/createTags', data);
   }
-  
+
   async renameTag(oldName, newName) {
     if (!oldName || !newName || oldName === newName) return;
 
     // deleteTags 会从所有种子上移除该标签且不可恢复，createTags 只是建一个空标签，
     // 直接 delete + create 等于清空全部种子的标签关联。
-    // 正确做法：先给带旧标签的种子挂上新标签，再摘掉旧标签，最后删除已无关联的旧标签。
     const torrents = await this.getTorrents();
     const hashes = torrents.filter(t => t.tags?.includes(oldName)).map(t => t.hash);
 
@@ -432,10 +414,10 @@ export default class QBittorrentClient {
     }
     await this.deleteTag(oldName);
   }
-  
+
   async deleteTag(name) {
     const data = new URLSearchParams();
     data.append('tags', name);
     return this.request('post', '/api/v2/torrents/deleteTags', data);
-  }  
+  }
 }

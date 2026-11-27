@@ -5,17 +5,24 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_FILE = process.env.CONFIG_FILE || path.join(__dirname, '..', '..', 'config', 'settings.json');
 
-const DEFAULT_CONFIG = {
-  cache: {
-    ttl: {
-      fullTorrents: 30000,
-      transmissionSnapshot: 600000,
-      summaryInstances: 10000,
-      summaryTracker: 60000,
-      crossSeed: 30000,
-    },
-  },
+const DEFAULT_TTL = {
+  fullTorrents: 30000,
+  summaryInstances: 10000,
+  summaryTracker: 60000,
+  crossSeed: 30000,
 };
+
+// 补齐缺失的 TTL 键，避免用户手工编辑配置后 getConfig().cache.ttl.xxx 抛 TypeError
+function withDefaults(parsed) {
+  const source = parsed && typeof parsed === 'object' ? parsed : {};
+  return {
+    ...source,
+    cache: {
+      ...(source.cache || {}),
+      ttl: { ...DEFAULT_TTL, ...(source.cache?.ttl || {}) },
+    },
+  };
+}
 
 let config = null;
 
@@ -25,8 +32,7 @@ function loadConfig() {
     raw = fs.readFileSync(CONFIG_FILE, 'utf8');
   } catch (e) {
     if (e.code === 'ENOENT') {
-      // 文件不存在：创建默认配置是安全的
-      config = { ...DEFAULT_CONFIG };
+      config = withDefaults({});
       try {
         fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
         fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
@@ -36,41 +42,39 @@ function loadConfig() {
       }
       return config;
     }
-    // 文件存在但读不出来：拒绝用默认配置覆盖，否则一次权限/磁盘故障就会清空用户配置
     throw new Error(`读取配置文件失败，已拒绝以默认配置覆盖: ${CONFIG_FILE} - ${e.message}`);
   }
 
+  let parsed;
   try {
-    config = JSON.parse(raw);
+    parsed = JSON.parse(raw);
   } catch (e) {
-    // JSON 损坏：绝不回写，避免把用户配置永久覆盖成默认值
     throw new Error(`配置文件解析失败，已拒绝覆盖原文件: ${CONFIG_FILE} - ${e.message}`);
   }
+  config = withDefaults(parsed);
   return config;
 }
 
 export function getConfig() {
-  if (!config) {
-    loadConfig();
-  }
+  if (!config) loadConfig();
   return config;
 }
 
 export function updateConfig(patch) {
   const current = getConfig();
-  // 深度合并（简单实现，只处理 cache.ttl 嵌套）
-  if (patch.cache && patch.cache.ttl) {
-    current.cache = current.cache || {};
-    current.cache.ttl = { ...current.cache.ttl, ...patch.cache.ttl };
-  } else {
-    // 其他一级属性直接替换
-    Object.assign(current, patch);
-  }
+  const ttl = { ...(current.cache?.ttl || {}), ...(patch.cache?.ttl || {}) };
+  const next = {
+    ...current,
+    ...patch,
+    cache: { ...(current.cache || {}), ...(patch.cache || {}), ttl },
+  };
   try {
     fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(current, null, 2));
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2));
   } catch (e) {
-    console.warn('写入配置文件失败', e);
+    // 写盘失败必须让请求失败，否则前端会显示「已保存」但重启后配置丢失
+    throw new Error(`写入配置文件失败: ${CONFIG_FILE} - ${e.message}`);
   }
-  return current;
+  config = next;
+  return config;
 }

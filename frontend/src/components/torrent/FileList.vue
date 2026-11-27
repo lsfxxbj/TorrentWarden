@@ -35,7 +35,11 @@
           </el-select>
         </template>
       </el-table-column>
-      <el-table-column prop="downloaded" label="剩余" width="90" :formatter="fmtSize" />
+      <el-table-column label="剩余" width="90">
+        <template #default="{ row }">
+          {{ formatSize(Math.max(0, (row.size || 0) - (row.downloaded || 0))) }}
+        </template>
+      </el-table-column>
       <el-table-column prop="availability" label="可用性" width="80" />
     </el-table>
   </div>

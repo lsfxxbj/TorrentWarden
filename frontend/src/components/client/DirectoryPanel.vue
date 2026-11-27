@@ -72,13 +72,27 @@ const rootNodes = computed(() => {
   }));
 });
 
-function getDirectoryStatsText(path) {
-  const filtered = torrentsStore.list.filter(t => {
+// 一次遍历构建每个目录前缀的统计，避免模板中每个节点都全表扫描 O(节点 × 种子)
+const directoryStats = computed(() => {
+  const stats = new Map();
+  for (const t of torrentsStore.list) {
     const dir = normalizePath(t.downloadDir);
-    return dir === path || dir.startsWith(path + '/');
-  });
-  const count = filtered.length;
-  const totalSize = filtered.reduce((sum, t) => sum + (t.size || 0), 0);
+    if (!dir || dir === '/') continue;
+    const segments = dir.split('/').filter(Boolean);
+    let current = '';
+    for (let i = 0; i < segments.length; i++) {
+      current = i === 0 ? `/${segments[i]}` : `${current}/${segments[i]}`;
+      const entry = stats.get(current) || { count: 0, totalSize: 0 };
+      entry.count++;
+      entry.totalSize += t.size || 0;
+      stats.set(current, entry);
+    }
+  }
+  return stats;
+});
+
+function getDirectoryStatsText(path) {
+  const { count, totalSize } = directoryStats.value.get(path) || { count: 0, totalSize: 0 };
   return `(${String(count).padStart(4, '\u00A0')})\u00A0${formatSizeInt(totalSize)}`;
 }
 

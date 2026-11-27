@@ -60,8 +60,8 @@
       <div class="progress-grid">
         <template v-if="filteredInstances.length > 0">
           <div
-            v-for="(entry, index) in filteredInstances"
-            :key="index"
+            v-for="entry in filteredInstances"
+            :key="`${entry.instanceId}:${entry.directory}`"
             class="progress-card"
           >
             <div class="progress-bar-wrapper">
@@ -87,8 +87,7 @@ import { ref, computed, watch } from 'vue';
 import { Files, FolderOpened } from '@element-plus/icons-vue';
 import { useInstancesStore } from '../../stores/instances';
 import { formatSize } from '../../utils/format';
-import transmissionIcon from '../../assets/icons/transmission.svg';
-import qbittorrentIcon from '../../assets/icons/qbittorrent.svg';
+import { statusColorOf, iconOf } from '../../utils/instance-status';
 
 const props = defineProps({
   seed: Object,
@@ -109,7 +108,7 @@ watch(
 
 const availableInstances = computed(() => {
   if (!props.seed) return [];
-  return props.seed.instances
+  return (props.seed.instances || [])
     .filter(entry => entry.instanceId)
     .map(entry => ({
       id: entry.instanceId,
@@ -121,7 +120,7 @@ const availableInstances = computed(() => {
 // 根据实例和目录双重过滤
 const filteredInstances = computed(() => {
   if (!props.seed) return [];
-  let result = props.seed.instances;
+  let result = props.seed.instances || [];
 
   if (selectedInstanceId.value !== '__all__') {
     result = result.filter(entry => entry.instanceId === selectedInstanceId.value);
@@ -134,20 +133,16 @@ const filteredInstances = computed(() => {
   return result;
 });
 
+function getInstanceById(instanceId) {
+  return instancesStore.instances.find(i => i.id === instanceId);
+}
+
 function getInstanceIcon(instanceId) {
-  const inst = instancesStore.instances.find(i => i.id === instanceId);
-  if (!inst) return '';
-  return inst.type === 'transmission' ? transmissionIcon : qbittorrentIcon;
+  return iconOf(getInstanceById(instanceId));
 }
 
 function getInstanceStatusClass(instanceId) {
-  const inst = instancesStore.instances.find(i => i.id === instanceId);
-  if (!inst) return 'gray';
-  if (!inst.enabled) return 'gray';
-  const version = inst.clientVersion;
-  if (version) return 'green';
-  if (version === null) return 'red';
-  return 'gray';
+  return statusColorOf(getInstanceById(instanceId));
 }
 
 function getProgressClass(progress) {

@@ -49,22 +49,26 @@ function formatFiles(files) {
   return files.map(f => f.name || f).join(', ');
 }
 
+let requestSeq = 0;
+
 async function loadPeers() {
   if (!props.instanceId || !props.hash) return;
+  const seq = ++requestSeq;
   loading.value = true;
   try {
-    peers.value = await getTorrentPeers(props.instanceId, props.hash);
+    const data = await getTorrentPeers(props.instanceId, props.hash);
+    if (seq !== requestSeq) return; // 切换种子后旧请求不得覆盖新数据
+    peers.value = data;
   } catch (e) {
-    peers.value = [];
-    // 错误提示已由全局拦截器处理，这里仅清空数据
+    if (seq === requestSeq) peers.value = [];
   } finally {
-    loading.value = false;
+    if (seq === requestSeq) loading.value = false;
   }
 }
 
 watch(
   () => [props.instanceId, props.hash],
-  () => loadPeers()
+  () => { requestSeq++; loadPeers(); }
 );
 
 onMounted(loadPeers);

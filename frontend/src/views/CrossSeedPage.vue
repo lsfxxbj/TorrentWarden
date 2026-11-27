@@ -19,7 +19,7 @@
         <el-checkbox v-model="onlyMultiInstance" size="small" @change="handleFilterChange">
           仅显示多实例种子
         </el-checkbox>
-        <el-button size="small" :loading="loading" @click="loadData">
+        <el-button size="small" :loading="loading" @click="scheduleLoad">
           <el-icon><Refresh /></el-icon>
           刷新
         </el-button>
@@ -80,7 +80,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { Refresh } from '@element-plus/icons-vue';
 import { useInstancesStore } from '../stores/instances';
 import { useTorrentsStore } from '../stores/torrents';
@@ -102,26 +102,44 @@ const pageSize = ref(50);
 const expandedRowKeys = ref([]);
 
 // ==================== 数据加载 ====================
+let loadSeq = 0;
+let searchTimer = null;
+
 async function loadData() {
+  const seq = ++loadSeq;
   loading.value = true;
   try {
-    // 使用 store 中的聚合分页接口
     const result = await torrentsStore.fetchCrossSeed({
       page: currentPage.value,
       size: pageSize.value,
       search: searchQuery.value,
       onlyMulti: onlyMultiInstance.value,
     });
+    if (seq !== loadSeq) return; // 丢弃过期响应，避免旧结果覆盖新搜索/分页
     allSeeds.value = result.items;
     total.value = result.total;
-    expandedRowKeys.value = []; // 新数据重置展开
+    expandedRowKeys.value = [];
   } catch (e) {
+    if (seq !== loadSeq) return;
     console.warn('加载辅种数据失败', e);
     allSeeds.value = [];
     total.value = 0;
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
+}
+
+// Element Plus 修改 pageSize 时会同步再触发一次 current-change；
+// 把同一事件循环内的多次触发合并为一次请求，避免重复加载
+let loadScheduled = false;
+let disposed = false;
+function scheduleLoad() {
+  if (disposed || loadScheduled) return;
+  loadScheduled = true;
+  Promise.resolve().then(() => {
+    loadScheduled = false;
+    if (!disposed) loadData();
+  });
 }
 
 // ==================== 辅助函数 ====================
@@ -150,26 +168,33 @@ function handleExpandChange(row, expandedRows) {
 
 // ==================== 事件处理 ====================
 function handleSearch() {
-  currentPage.value = 1;
-  loadData();
+  // 搜索框每输入一个字符都会触发，防抖 + 请求序号避免密集请求与乱序响应
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    currentPage.value = 1;
+    scheduleLoad();
+  }, 300);
 }
 
 function handleFilterChange() {
   currentPage.value = 1;
-  loadData();
+  scheduleLoad();
 }
 
 function handlePageSizeChange() {
   currentPage.value = 1;
-  loadData();
+  scheduleLoad();
 }
 
 function handlePageChange() {
-  loadData();
+  scheduleLoad();
 }
 
-onMounted(() => {
-  loadData();
+onMounted(scheduleLoad);
+onBeforeUnmount(() => {
+  disposed = true;
+  clearTimeout(searchTimer);
+  loadSeq++; // 让卸载后的在途响应全部失效
 });
 </script>
 

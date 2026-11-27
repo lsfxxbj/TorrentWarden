@@ -10,7 +10,6 @@
     <el-menu-item index="dashboard">仪表盘</el-menu-item>
     <el-menu-item index="client">客户端</el-menu-item>
     <el-menu-item index="cross-seed">辅种</el-menu-item>
-    <el-menu-item index="logs">日志</el-menu-item>
   </el-menu>
 </template>
 

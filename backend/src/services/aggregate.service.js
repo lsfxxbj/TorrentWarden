@@ -3,30 +3,31 @@ import clientFactory from './client.factory.js';
 import { getConfig } from '../utils/config.js';
 
 // ==================== 缓存变量 ====================
-const fullTorrentsCache = new Map(); // instanceId -> { data, timestamp }
-const transmissionSnapshots = new Map(); // instanceId -> { hashes: Set, timestamp }
+const fullTorrentsCache = new Map();     // instanceId -> { data, timestamp }
+const fullTorrentsInflight = new Map(); // instanceId -> Promise，合并并发的重复拉取
 
-// Summary 缓存
-let summaryCache = {
-  instancesData: null,
-  instancesTimestamp: 0,
-  instancesRefreshing: false,      // 新增
-  instancesRefreshPromise: null,   // 新增
-  trackerData: null,
-  trackerTimestamp: 0,
-  trackerRefreshing: false,
-  trackerRefreshPromise: null,
-};
+// 缓存代次：任何失效操作都会自增，进行中的刷新若代次已变则丢弃结果
+let cacheGeneration = 0;
 
+function createEmptySummaryCache() {
+  return {
+    instancesData: null,
+    instancesTimestamp: 0,
+    instancesRefreshing: false,
+    instancesRefreshPromise: null,
+    trackerData: null,
+    trackerTimestamp: 0,
+    trackerRefreshing: false,
+    trackerRefreshPromise: null,
+  };
+}
 
-// CrossSeed 缓存
-let crossSeedCache = {
-  data: [],
-  total: 0,
-  timestamp: 0,
-  refreshing: false,
-  refreshPromise: null,
-};
+function createEmptyCrossSeedCache() {
+  return { data: [], total: 0, timestamp: 0, refreshing: false, refreshPromise: null };
+}
+
+let summaryCache = createEmptySummaryCache();
+let crossSeedCache = createEmptyCrossSeedCache();
 
 // ==================== 辅助函数 ====================
 
@@ -46,11 +47,13 @@ async function getInstanceStats(inst) {
     return {
       id: inst.id,
       name: inst.name,
-      downloadSpeed: info.dl_info_speed || 0,
-      uploadSpeed: info.up_info_speed || 0,
-      torrentCount: info.nb_torrents || 0,
+      // getTransferInfo() 返回语义字段；兼容客户端直接返回 qB 原始字段
+      downloadSpeed: info.downloadSpeed ?? info.dl_info_speed ?? 0,
+      uploadSpeed: info.uploadSpeed ?? info.up_info_speed ?? 0,
+      torrentCount: info.torrentCount ?? info.nb_torrents ?? 0,
     };
-  } else if (inst.type === 'transmission') {
+  }
+  if (inst.type === 'transmission') {
     const stats = await client.getSessionStats();
     return {
       id: inst.id,
@@ -63,40 +66,6 @@ async function getInstanceStats(inst) {
   return null;
 }
 
-async function getFullHashes(inst) {
-  const client = clientFactory.getClient(inst);
-  const torrents = await client.getTorrents();
-  return torrents.map(t => t.hash);
-}
-
-async function updateTransmissionSnapshot(inst, activeHashes) {
-  const snapshotEntry = transmissionSnapshots.get(inst.id);
-  const now = Date.now();
-  const snapshotTtl = getConfig().cache.ttl.transmissionSnapshot;
-
-  if (!snapshotEntry || (now - snapshotEntry.timestamp > snapshotTtl)) {
-    const fullHashes = await getFullHashes(inst);
-    transmissionSnapshots.set(inst.id, {
-      hashes: new Set(fullHashes),
-      timestamp: now,
-    });
-    return [];
-  }
-
-  const snapshot = snapshotEntry.hashes;
-  const removedHashes = [];
-  const activeSet = new Set(activeHashes);
-  snapshot.forEach(hash => {
-    if (!activeSet.has(hash)) removedHashes.push(hash);
-  });
-
-  transmissionSnapshots.set(inst.id, {
-    hashes: new Set(activeHashes),
-    timestamp: now,
-  });
-  return removedHashes;
-}
-
 async function getFullTorrentsWithCache(inst) {
   const cacheKey = inst.id;
   const now = Date.now();
@@ -107,10 +76,25 @@ async function getFullTorrentsWithCache(inst) {
     return cached.data;
   }
 
-  const client = clientFactory.getClient(inst);
-  const torrents = await client.getTorrents();
-  fullTorrentsCache.set(cacheKey, { data: torrents, timestamp: now });
-  return torrents;
+  const pending = fullTorrentsInflight.get(cacheKey);
+  if (pending) return pending;
+
+  const generation = cacheGeneration;
+  const task = (async () => {
+    const client = clientFactory.getClient(inst);
+    const torrents = await client.getTorrents();
+    if (generation === cacheGeneration) {
+      fullTorrentsCache.set(cacheKey, { data: torrents, timestamp: Date.now() });
+    }
+    return torrents;
+  })();
+
+  fullTorrentsInflight.set(cacheKey, task);
+  try {
+    return await task;
+  } finally {
+    fullTorrentsInflight.delete(cacheKey);
+  }
 }
 
 async function refreshInstanceStats() {
@@ -128,75 +112,79 @@ async function refreshInstanceStats() {
 
 async function refreshTrackerStats() {
   const instances = instanceModel.getAll().filter(i => i.enabled);
-  const trackers = {};
-
-  for (const inst of instances) {
+  const results = await Promise.all(instances.map(async inst => {
     try {
-      const torrents = await getFullTorrentsWithCache(inst);
-      torrents.forEach(t => {
-        if (t.tracker) {
-          const host = extractTrackerHost(t.tracker);
-          if (!trackers[host]) trackers[host] = { host, count: 0, totalSize: 0 };
-          trackers[host].count++;
-          trackers[host].totalSize += t.size || 0;
-        }
-      });
+      return await getFullTorrentsWithCache(inst);
     } catch (e) {
       console.warn(`刷新 Tracker 统计失败: ${inst.name}`, e);
+      return [];
     }
-  }
+  }));
+
+  const trackers = {};
+  results.forEach(torrents => torrents.forEach(t => {
+    if (t.tracker) {
+      const host = extractTrackerHost(t.tracker);
+      if (!trackers[host]) trackers[host] = { host, count: 0, totalSize: 0 };
+      trackers[host].count++;
+      trackers[host].totalSize += t.size || 0;
+    }
+  }));
   return Object.values(trackers);
 }
 
 async function refreshCrossSeedData() {
   const instances = instanceModel.getAll().filter(i => i.enabled);
-  const groupMap = new Map();
-
-  for (const inst of instances) {
+  const results = await Promise.all(instances.map(async inst => {
     try {
-      const torrents = await getFullTorrentsWithCache(inst);
-      torrents.forEach(t => {
-        const key = `${t.name}__${t.size}`;
-        if (!groupMap.has(key)) {
-          groupMap.set(key, {
-            uniqueKey: key,
-            name: t.name,
-            size: t.size,
-            instances: [],
-            directorySet: new Set(),
-          });
-        }
-        const group = groupMap.get(key);
-        group.instances.push({
-          instanceId: inst.id,
-          instanceName: inst.name,
-          hostLabel: inst.name || inst.id,
-          progress: t.progress || 0,
-          downloadSpeed: t.downloadSpeed || 0,
-          uploadSpeed: t.uploadSpeed || 0,
-          status: t.status,
-          trackerHost: extractTrackerHost(t.tracker),
-          directory: t.downloadDir || '',
-        });
-        if (t.downloadDir) group.directorySet.add(t.downloadDir);
-      });
+      return { inst, torrents: await getFullTorrentsWithCache(inst) };
     } catch (e) {
       console.warn(`刷新辅种数据失败: ${inst.name}`, e);
+      return { inst, torrents: [] };
     }
-  }
+  }));
+
+  const groupMap = new Map();
+  results.forEach(({ inst, torrents }) => {
+    torrents.forEach(t => {
+      // 按 infohash 分组：同一内容在多个实例做种时 hash 相同
+      if (!t.hash) return;
+      if (!groupMap.has(t.hash)) {
+        groupMap.set(t.hash, {
+          uniqueKey: t.hash,
+          name: t.name,
+          size: t.size,
+          instances: [],
+          directorySet: new Set(),
+        });
+      }
+      const group = groupMap.get(t.hash);
+      group.instances.push({
+        instanceId: inst.id,
+        instanceName: inst.name,
+        hostLabel: inst.name || inst.id,
+        progress: t.progress || 0,
+        downloadSpeed: t.downloadSpeed || 0,
+        uploadSpeed: t.uploadSpeed || 0,
+        status: t.status,
+        trackerHost: extractTrackerHost(t.tracker),
+        directory: t.downloadDir || '',
+      });
+      if (t.downloadDir) group.directorySet.add(t.downloadDir);
+    });
+  });
 
   const list = [];
   groupMap.forEach(group => {
-    const instances = group.instances;
-    const instanceIds = new Set(instances.map(i => i.instanceId));
+    const instanceIds = new Set(group.instances.map(i => i.instanceId));
     list.push({
       uniqueKey: group.uniqueKey,
       name: group.name,
       size: group.size,
       instanceCount: instanceIds.size,
       directoryCount: group.directorySet.size || 1,
-      seedCount: instances.length,
-      instances,
+      seedCount: instanceIds.size,
+      instances: group.instances,
       directories: [...group.directorySet],
     });
   });
@@ -217,20 +205,19 @@ export const aggregateService = {
           return {
             instance: inst,
             changedHashes: activeHashes,
-            removedHashes: [], // 不检测删除，依赖全量同步
+            removedHashes: [], // recently-active 无法推断删除，由前端定期全量兜底
             fullSync: false,
             error: null,
           };
-        } else {
-          const syncResult = await client.getSyncMainData();
-          return {
-            instance: inst,
-            changedHashes: syncResult.changedHashes,
-            removedHashes: syncResult.removedHashes,
-            fullSync: syncResult.fullSync,
-            error: null,
-          };
         }
+        const syncResult = await client.getSyncMainData();
+        return {
+          instance: inst,
+          changedHashes: syncResult.changedHashes,
+          removedHashes: syncResult.removedHashes,
+          fullSync: syncResult.fullSync,
+          error: null,
+        };
       } catch (e) {
         return {
           instance: inst,
@@ -287,90 +274,70 @@ export const aggregateService = {
     const instancesTtl = getConfig().cache.ttl.summaryInstances;
     const trackerTtl = getConfig().cache.ttl.summaryTracker;
 
-    // 实例统计
     let instanceStats = summaryCache.instancesData;
-    const instancesExpired = !instanceStats || (now - summaryCache.instancesTimestamp > instancesTtl);
-
-    if (instancesExpired) {
-      if (instanceStats) {
-        // 后台刷新
-        if (!summaryCache.instancesRefreshing) {
-          summaryCache.instancesRefreshing = true;
-          summaryCache.instancesRefreshPromise = refreshInstanceStats()
-            .then(data => {
-              summaryCache.instancesData = data;
-              summaryCache.instancesTimestamp = Date.now();
-            })
-            .catch(e => {
-              console.warn('后台刷新实例统计失败', e);
-            })
-            .finally(() => {
+    if (!instanceStats || (now - summaryCache.instancesTimestamp > instancesTtl)) {
+      const generation = cacheGeneration;
+      if (!summaryCache.instancesRefreshing) {
+        summaryCache.instancesRefreshing = true;
+        const refreshPromise = refreshInstanceStats()
+          .then(data => {
+            if (generation !== cacheGeneration) return undefined;
+            summaryCache.instancesData = data;
+            summaryCache.instancesTimestamp = Date.now();
+            return data;
+          })
+          .catch(e => {
+            console.warn('刷新实例统计失败', e);
+          })
+          .finally(() => {
+            // invalidateInstanceCache 只递增代次、不重建缓存对象，这里必须无条件清理标志位，
+            // 否则刷新标志会永远卡在 true 导致后续不再刷新；用 Promise 身份避免误清新一轮刷新
+            if (summaryCache.instancesRefreshPromise === refreshPromise) {
               summaryCache.instancesRefreshing = false;
               summaryCache.instancesRefreshPromise = null;
-            });
-        }
-      } else {
-        // 首次加载，同步等待
-        if (!summaryCache.instancesRefreshing) {
-          summaryCache.instancesRefreshing = true;
-          summaryCache.instancesRefreshPromise = refreshInstanceStats()
-            .then(data => {
-              summaryCache.instancesData = data;
-              summaryCache.instancesTimestamp = Date.now();
-              return data;
-            })
-            .finally(() => {
-              summaryCache.instancesRefreshing = false;
-              summaryCache.instancesRefreshPromise = null;
-            });
-        }
+            }
+          });
+        summaryCache.instancesRefreshPromise = refreshPromise;
+      }
+      // 首次加载同步等待；已有数据则后台刷新并立即返回旧值
+      if (!instanceStats) {
         instanceStats = await summaryCache.instancesRefreshPromise;
       }
     }
 
-    // Tracker 统计
     let trackers = summaryCache.trackerData;
-    const trackerExpired = !trackers || (now - summaryCache.trackerTimestamp > trackerTtl);
-
-    if (trackerExpired) {
-      if (trackers) {
-        if (!summaryCache.trackerRefreshing) {
-          summaryCache.trackerRefreshing = true;
-          summaryCache.trackerRefreshPromise = refreshTrackerStats()
-            .then(data => {
-              summaryCache.trackerData = data;
-              summaryCache.trackerTimestamp = Date.now();
-            })
-            .catch(e => {
-              console.warn('后台刷新 Tracker 统计失败', e);
-            })
-            .finally(() => {
+    if (!trackers || (now - summaryCache.trackerTimestamp > trackerTtl)) {
+      const generation = cacheGeneration;
+      if (!summaryCache.trackerRefreshing) {
+        summaryCache.trackerRefreshing = true;
+        const refreshPromise = refreshTrackerStats()
+          .then(data => {
+            if (generation !== cacheGeneration) return undefined;
+            summaryCache.trackerData = data;
+            summaryCache.trackerTimestamp = Date.now();
+            return data;
+          })
+          .catch(e => {
+            console.warn('刷新 Tracker 统计失败', e);
+          })
+          .finally(() => {
+            if (summaryCache.trackerRefreshPromise === refreshPromise) {
               summaryCache.trackerRefreshing = false;
               summaryCache.trackerRefreshPromise = null;
-            });
-        }
-      } else {
-        if (!summaryCache.trackerRefreshing) {
-          summaryCache.trackerRefreshing = true;
-          summaryCache.trackerRefreshPromise = refreshTrackerStats()
-            .then(data => {
-              summaryCache.trackerData = data;
-              summaryCache.trackerTimestamp = Date.now();
-              return data;
-            })
-            .finally(() => {
-              summaryCache.trackerRefreshing = false;
-              summaryCache.trackerRefreshPromise = null;
-            });
-        }
+            }
+          });
+        summaryCache.trackerRefreshPromise = refreshPromise;
+      }
+      if (!trackers) {
         trackers = await summaryCache.trackerRefreshPromise;
       }
     }
 
+    const dataTime = Math.max(summaryCache.instancesTimestamp, summaryCache.trackerTimestamp);
     return {
       instances: instanceStats || [],
       trackers: trackers || [],
-      updateTime: Math.floor(now / 1000),
+      updateTime: dataTime ? Math.floor(dataTime / 1000) : Math.floor(now / 1000),
     };
   },
 
@@ -378,11 +345,15 @@ export const aggregateService = {
     const now = Date.now();
     const crossSeedTtl = getConfig().cache.ttl.crossSeed;
 
-    if ((!crossSeedCache.data.length || now - crossSeedCache.timestamp > crossSeedTtl) &&
-        !crossSeedCache.refreshing) {
+    // timestamp === 0 表示从未刷新；避免空结果时每次请求都触发全量刷新
+    const needsRefresh = crossSeedCache.timestamp === 0 ||
+      (now - crossSeedCache.timestamp > crossSeedTtl);
+    if (needsRefresh && !crossSeedCache.refreshing) {
+      const generation = cacheGeneration;
       crossSeedCache.refreshing = true;
-      crossSeedCache.refreshPromise = refreshCrossSeedData()
+      const refreshPromise = refreshCrossSeedData()
         .then(list => {
+          if (generation !== cacheGeneration) return;
           crossSeedCache.data = list;
           crossSeedCache.total = list.length;
           crossSeedCache.timestamp = Date.now();
@@ -391,18 +362,20 @@ export const aggregateService = {
           console.warn('刷新辅种缓存失败', e);
         })
         .finally(() => {
-          crossSeedCache.refreshing = false;
-          crossSeedCache.refreshPromise = null;
+          // 同 getSummary：代次变化时不能跳过标志位清理，否则 refreshing 永久卡住
+          if (crossSeedCache.refreshPromise === refreshPromise) {
+            crossSeedCache.refreshing = false;
+            crossSeedCache.refreshPromise = null;
+          }
         });
+      crossSeedCache.refreshPromise = refreshPromise;
     }
 
     if (crossSeedCache.refreshPromise) {
       await crossSeedCache.refreshPromise;
     }
 
-    const allList = crossSeedCache.data;
-    let filtered = [...allList];
-
+    let filtered = [...crossSeedCache.data];
     if (search) {
       const q = search.toLowerCase();
       filtered = filtered.filter(seed => seed.name.toLowerCase().includes(q));
@@ -413,31 +386,22 @@ export const aggregateService = {
 
     const total = filtered.length;
     const start = (page - 1) * size;
-    const paged = filtered.slice(start, start + size);
-
-    return {
-      items: paged,
-      total,
-      page,
-      size,
-    };
+    return { items: filtered.slice(start, start + size), total, page, size };
   },
 
   invalidateInstanceCache(instanceId) {
+    cacheGeneration++;
     fullTorrentsCache.delete(instanceId);
-    transmissionSnapshots.delete(instanceId);
+    fullTorrentsInflight.delete(instanceId);
     summaryCache.trackerTimestamp = 0;
     summaryCache.instancesTimestamp = 0;
   },
 
   invalidateAllCache() {
+    cacheGeneration++;
     fullTorrentsCache.clear();
-    transmissionSnapshots.clear();
-    summaryCache.trackerData = null;
-    summaryCache.trackerTimestamp = 0;
-    summaryCache.instancesData = null;
-    summaryCache.instancesTimestamp = 0;
-    crossSeedCache.data = [];
-    crossSeedCache.timestamp = 0;
+    fullTorrentsInflight.clear();
+    summaryCache = createEmptySummaryCache();
+    crossSeedCache = createEmptyCrossSeedCache();
   },
 };

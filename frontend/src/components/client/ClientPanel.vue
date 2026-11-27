@@ -41,7 +41,6 @@
       :active="inst.id === currentId"
       @select="$emit('select-instance', $event)"
       @edit="$emit('edit-instance', $event)"
-      @set-default="$emit('set-default', $event)"
     />
   </div>
 </template>
@@ -62,7 +61,7 @@ defineProps({
   serverAddress: String,
 });
 
-defineEmits(['select-instance', 'select-all-instances', 'set-all-default', 'edit-instance', 'set-default']);
+defineEmits(['select-instance', 'select-all-instances', 'set-all-default', 'edit-instance']);
 
 const instancesStore = useInstancesStore();
 const refreshing = ref(false);

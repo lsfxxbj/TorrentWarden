@@ -125,20 +125,19 @@ export const useInstancesStore = defineStore('instances', {
       const torrentsStore = useTorrentsStore();
       torrentsStore.clearCache(id);
 
+      const next = this.instances.find(i => i.enabled !== false) || this.instances[0];
       if (this.currentId === id) {
-        this.currentId = this.instances.length ? this.instances[0].id : null;
+        // 优先切到启用实例，且不保留已删除实例的 id
+        this.currentId = next ? next.id : null;
         if (this.currentId) {
           await torrentsStore.fetchTorrents(this.currentId, true, true);
         } else {
-          torrentsStore.clearCache(); // 没有实例了，清除所有缓存
+          torrentsStore.clearCache();
         }
       }
       if (this.defaultView === id) {
-        this.defaultView = this.instances.length ? this.instances[0].id : null;
+        this.defaultView = next ? next.id : null;
         saveJSON(DEFAULT_VIEW_KEY, this.defaultView);
-        if (this.currentId === id) {
-          this.currentId = this.defaultView;
-        }
       }
     },
 
@@ -155,10 +154,6 @@ export const useInstancesStore = defineStore('instances', {
           // 忽略后端错误
         }
       }
-    },
-
-    async setDefault(id) {
-      await this.setDefaultView(id);
     },
 
     async refreshInstancesStatus() {

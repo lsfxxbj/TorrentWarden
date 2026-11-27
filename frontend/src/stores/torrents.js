@@ -20,9 +20,9 @@ import {
   extractTrackerHost,
   normalizePath,
   getErrorCategory,
-} from '../utils/torrent-helpers';  // 新增导入
+} from '../utils/torrent-helpers';
 
-const ACTION_BATCH_SIZE = 100; // 新增常量
+const ACTION_BATCH_SIZE = 100;
 
 export const useTorrentsStore = defineStore('torrents', {
   state: () => ({
@@ -51,10 +51,12 @@ export const useTorrentsStore = defineStore('torrents', {
     _lastInstanceStatusRefresh: 0,
     summary: null,
     summaryLastUpdate: 0,
+    _summaryRequestPromise: null,
     crossSeedList: [],
     crossSeedTotal: 0,
     crossSeedPage: 1,
     crossSeedPageSize: 50,
+    _crossSeedRequestMap: new Map(),
     currentViewKey: null,
     // 可配置参数
     cacheTtl: loadJSON('torrentCacheTtl', DEFAULT_SETTINGS.cacheTtl),
@@ -102,10 +104,12 @@ export const useTorrentsStore = defineStore('torrents', {
             break;
           case 'directory': {
             const normalizedValue = normalizePath(value);
+            // 根目录 '/' 不能拼成 '//' 前缀，否则筛选结果永远为空
+            const prefix = normalizedValue === '/' ? '/' : `${normalizedValue}/`;
             result = result.filter(t => {
               const dir = normalizePath(t.downloadDir);
               if (!dir) return false;
-              return dir === normalizedValue || dir.startsWith(normalizedValue + '/');
+              return dir === normalizedValue || dir.startsWith(prefix);
             });
             break;
           }
@@ -160,15 +164,21 @@ export const useTorrentsStore = defineStore('torrents', {
 
   actions: {
     async fetchTorrents(instanceId, force = false, silent = false) {
-      const requestKey = `${instanceId}:${force ? 'full' : 'incremental'}:${silent ? 'silent' : 'normal'}`;
-      if (this._pendingRequests.has(requestKey)) {
-        return this._pendingRequests.get(requestKey);
+      const pending = this._pendingRequests.get(instanceId);
+      if (pending) {
+        // 同一实例只允许一个在途请求：非强制请求复用结果，强制请求排队等待，
+        // 避免自动刷新与操作后刷新并发写 list 造成数据错乱
+        if (!force) return pending.promise;
+        await pending.promise.catch(() => {});
       }
-      const requestPromise = this._fetchTorrentsInternal(instanceId, force, silent)
+      let requestPromise;
+      requestPromise = this._fetchTorrentsInternal(instanceId, force, silent)
         .finally(() => {
-          this._pendingRequests.delete(requestKey);
+          if (this._pendingRequests.get(instanceId)?.promise === requestPromise) {
+            this._pendingRequests.delete(instanceId);
+          }
         });
-      this._pendingRequests.set(requestKey, requestPromise);
+      this._pendingRequests.set(instanceId, { promise: requestPromise, force });
       return requestPromise;
     },
 
@@ -197,48 +207,30 @@ export const useTorrentsStore = defineStore('torrents', {
 
       if (needFull) {
         await this._doFetchTorrents(instanceId, silent);
-        this.fullSyncTimestamps[cacheKey] = Date.now();
         this.currentViewKey = instanceId;
         return;
       }
 
-      if (!silent) {
-        this.refreshing = true;
-      }
+      if (!silent) this.refreshing = true;
       try {
-        if (instanceId === '__all__') {
-          if (this.incrementalEnabled) {
-            const incData = await getAllIncremental();
-            if (incData.fullSync) {
-              await this._doFetchTorrents(instanceId, true);
-              this.fullSyncTimestamps[cacheKey] = Date.now();
-            } else {
-              await this._mergeIncremental(incData);
-              this.cache[cacheKey] = { data: this.list, timestamp: Date.now() };
-            }
-          } else {
-            await this._doFetchTorrents(instanceId, true);
-            this.fullSyncTimestamps[cacheKey] = Date.now();
-          }
+        const incData = this.incrementalEnabled
+          ? (instanceId === '__all__'
+              ? await getAllIncremental()
+              : await getInstanceIncremental(instanceId))
+          : null;
+
+        if (!incData || incData.fullSync) {
+          await this._doFetchTorrents(instanceId, true);
         } else {
-          if (this.incrementalEnabled) {
-            const incData = await getInstanceIncremental(instanceId);
-            if (incData.fullSync) {
-              await this._doFetchTorrents(instanceId, true);
-              this.fullSyncTimestamps[cacheKey] = Date.now();
-            } else {
-              await this._mergeIncremental(incData);
-              this.cache[cacheKey] = { data: this.list, timestamp: Date.now() };
-            }
-          } else {
-            await this._doFetchTorrents(instanceId, true);
-            this.fullSyncTimestamps[cacheKey] = Date.now();
+          if (incData.errors?.length) {
+            ElMessage.warning(`${incData.errors.length} 个实例增量同步失败，已保留旧数据`);
           }
+          await this._mergeIncremental(incData);
+          this.cache[cacheKey] = { data: this.list, timestamp: Date.now() };
         }
       } catch (e) {
         console.warn('增量更新失败，回退全量', e);
         await this._doFetchTorrents(instanceId, true);
-        this.fullSyncTimestamps[cacheKey] = Date.now();
       } finally {
         this.refreshing = false;
         this.initialLoading = false;
@@ -248,11 +240,8 @@ export const useTorrentsStore = defineStore('torrents', {
     async _doFetchTorrents(instanceId, silent = false) {
       const hasData = this.list.length > 0;
       if (!silent) {
-        if (hasData) {
-          this.refreshing = true;
-        } else {
-          this.initialLoading = true;
-        }
+        if (hasData) this.refreshing = true;
+        else this.initialLoading = true;
       }
 
       try {
@@ -260,28 +249,26 @@ export const useTorrentsStore = defineStore('torrents', {
         if (instanceId === '__all__') {
           const result = await getAllTorrents();
           newList = result.torrents || [];
-          if (result.errors && result.errors.length > 0) {
-            const names = result.errors.map(e => e.instanceName).join('、');
-            ElMessage.warning(`以下实例连接失败：${names}`);
+          if (result.errors?.length) {
+            ElMessage.warning(`以下实例连接失败：${result.errors.map(e => e.instanceName).join('、')}`);
           }
         } else {
           newList = await getTorrents(instanceId);
         }
 
         this.list = newList.map(t => markRaw(t));
-        this.cache[instanceId] = {
-          data: this.list,
-          timestamp: Date.now(),
-        };
+        this.cache[instanceId] = { data: this.list, timestamp: Date.now() };
         this.connectionError = null;
         this.currentViewKey = instanceId;
+        // 仅在真正拿到数据后记录全量时间：失败时下次刷新仍会重试
+        this.fullSyncTimestamps[instanceId] = Date.now();
         this._adjustPage();
         this._syncSelected();
+        return true;
       } catch (e) {
         this.connectionError = e.response?.data?.error || e.message || '无法连接到下载客户端';
-        if (!silent) {
-          console.warn(`获取种子数据失败（${instanceId}）:`, e);
-        }
+        if (!silent) console.warn(`获取种子数据失败（${instanceId}）:`, e);
+        return false;
       } finally {
         this.initialLoading = false;
         this.refreshing = false;
@@ -340,7 +327,6 @@ export const useTorrentsStore = defineStore('torrents', {
           !this.list.some(t => t.uniqueKey === this.selectedTorrent.uniqueKey)) {
         this.selectedTorrent = null;
       }
-      // 列表刷新后剔除已不存在的选中项，避免脏 key 累积
       if (this.selectedKeys.length) {
         const alive = new Set(this.list.map(t => t.uniqueKey || `${t.instanceId}:${t.hash}`));
         this.selectedKeys = this.selectedKeys.filter(k => alive.has(k));
@@ -351,8 +337,7 @@ export const useTorrentsStore = defineStore('torrents', {
       this.selectedKeys = this.filteredList.map(t => t.uniqueKey || `${t.instanceId}:${t.hash}`);
     },
 
-    // 把选中标识（uniqueKey，兼容裸 hash）解析成种子对象。
-    // 必须基于传入的快照解析：调用方会在乐观更新前取一份 backupList。
+    // 解析选中标识（uniqueKey，兼容裸 hash），基于调用方传入的快照
     _resolveTargets(keys, sourceList) {
       const byKey = new Map();
       const byHash = new Map();
@@ -450,8 +435,8 @@ export const useTorrentsStore = defineStore('torrents', {
       const instStore = useInstancesStore();
       const currentId = instStore.currentId;
 
-      const backupList = this.list.slice();
-      const targets = this._resolveTargets(keys, backupList);
+      const snapshot = this.list.slice();
+      const targets = this._resolveTargets(keys, snapshot);
       if (!targets.length) {
         this.actionLoading = false;
         throw new Error('没有可操作的任务');
@@ -460,8 +445,7 @@ export const useTorrentsStore = defineStore('torrents', {
 
       try {
         if (currentId === '__all__') {
-          // 按「实例 + hash」分组：同一 infohash 在多个实例做种时每个实例都要收到操作。
-          // 旧实现以 hash 为 Map 键，会被最后一个实例覆盖，导致辅种场景漏操作。
+          // 按「实例 + hash」分组：同一 infohash 在多个实例做种时每个实例都要收到操作
           const groups = new Map();
           targets.forEach(t => {
             if (!t.instanceId) return;
@@ -484,8 +468,7 @@ export const useTorrentsStore = defineStore('torrents', {
           }
         } else {
           const hashes = targets.map(t => t.hash);
-          const totalBatches = Math.ceil(hashes.length / ACTION_BATCH_SIZE);
-          this.actionProgress.total = totalBatches;
+          this.actionProgress.total = Math.ceil(hashes.length / ACTION_BATCH_SIZE);
           await this._executeActionInBatches(currentId, action, hashes, deleteData, () => {
             this.actionProgress.current++;
           });
@@ -495,11 +478,10 @@ export const useTorrentsStore = defineStore('torrents', {
         ElMessage.success(`${actionTextMap[action] || '操作'}成功`);
 
         await this.fetchTorrents(currentId, true, true);
-        clearCacheByPredicate(() => true); // 操作后清除所有详情缓存
+        clearCacheByPredicate(() => true);
       } catch (e) {
-        this.list = backupList;
-        this._adjustPage();
-        this._syncSelected();
+        // 重新拉取权威状态，避免回滚备份覆盖操作期间的其他更新
+        await this.fetchTorrents(currentId, true, true).catch(() => {});
         throw e;
       } finally {
         this.actionLoading = false;
@@ -556,6 +538,10 @@ export const useTorrentsStore = defineStore('torrents', {
           this.summaryLastUpdate = Date.now();
           return data;
         })
+        .catch(e => {
+          // 自动刷新回调不 await，必须在这里吞掉 rejection
+          console.warn('获取聚合统计失败', e);
+        })
         .finally(() => {
           this._summaryRequestPromise = null;
         });
@@ -564,7 +550,7 @@ export const useTorrentsStore = defineStore('torrents', {
 
     async fetchCrossSeed({ page = 1, size = 50, search = '', onlyMulti = false } = {}) {
       const cacheKey = `crossSeed:${page}:${size}:${search}:${onlyMulti}`;
-      if (this._crossSeedRequestMap && this._crossSeedRequestMap.has(cacheKey)) {
+      if (this._crossSeedRequestMap.has(cacheKey)) {
         return this._crossSeedRequestMap.get(cacheKey);
       }
       const requestPromise = getAggregateCrossSeed({ page, size, search, onlyMulti })
@@ -576,11 +562,8 @@ export const useTorrentsStore = defineStore('torrents', {
           return data;
         })
         .finally(() => {
-          this._crossSeedRequestMap?.delete(cacheKey);
+          this._crossSeedRequestMap.delete(cacheKey);
         });
-      if (!this._crossSeedRequestMap) {
-        this._crossSeedRequestMap = new Map();
-      }
       this._crossSeedRequestMap.set(cacheKey, requestPromise);
       return requestPromise;
     },
@@ -590,7 +573,7 @@ export const useTorrentsStore = defineStore('torrents', {
       const instStore = useInstancesStore();
       this.autoRefreshTimer = setInterval(() => {
         if (instStore.currentId) {
-          this.fetchTorrents(instStore.currentId, false, true);
+          this.fetchTorrents(instStore.currentId, false, true).catch(() => {});
           const now = Date.now();
           if (!this._lastInstanceStatusRefresh || now - this._lastInstanceStatusRefresh > this.instanceStatusRefreshInterval) {
             instStore.refreshInstancesStatus();
@@ -598,7 +581,7 @@ export const useTorrentsStore = defineStore('torrents', {
           }
         }
         if (this.summary) {
-          this.fetchSummary(true);
+          this.fetchSummary(true).catch(() => {});
         }
       }, interval);
       this.autoRefreshEnabled = true;
@@ -641,7 +624,7 @@ export const useTorrentsStore = defineStore('torrents', {
       if (this.autoRefreshEnabled) {
         this.startAutoRefresh(autoRefreshInterval);
       }
-      this.clearCache(); // 清除所有缓存使新参数立即生效
+      this.clearCache();
     },
 
     setPageSize(size) {

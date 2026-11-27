@@ -141,12 +141,12 @@
           <span class="value">{{ formatRatio(torrent.ratio) }}</span>
         </div>
         <div class="info-item">
-          <span class="label">下次汇报：</span>
-          <span class="value">{{ torrent.nextAnnounce ? formatDate(torrent.nextAnnounce) : '-' }}</span>
+          <span class="label">客户端：</span>
+          <span class="value">{{ torrent.clientType || '-' }}</span>
         </div>
         <div class="info-item">
-          <span class="label">最后完整可见：</span>
-          <span class="value">{{ torrent.lastSeenComplete ? formatDate(torrent.lastSeenComplete) : '-' }}</span>
+          <span class="label">私有种子：</span>
+          <span class="value">{{ torrent.isPrivate ? '是' : '否' }}</span>
         </div>
       </div>
     </div>

@@ -7,20 +7,20 @@
       <DashboardPage v-else-if="activeNav === 'dashboard'" />
       <ClientPage v-else-if="activeNav === 'client'" />
       <CrossSeedPage v-else-if="activeNav === 'cross-seed'" />
-      <LogsPage v-else-if="activeNav === 'logs'" />
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, defineAsyncComponent } from 'vue';
 import TopNav from './components/layout/TopNav.vue';
 import HomePage from './views/HomePage.vue';
 import NavigationPage from './views/NavigationPage.vue';
-import DashboardPage from './views/DashboardPage.vue';
 import ClientPage from './views/ClientPage.vue';
 import CrossSeedPage from './views/CrossSeedPage.vue';
-import LogsPage from './views/LogsPage.vue';
+
+// 仪表盘依赖 ECharts，按需异步加载，避免打进首屏主包
+const DashboardPage = defineAsyncComponent(() => import('./views/DashboardPage.vue'));
 
 const activeNav = ref('client'); // 默认保留客户端页，可改为 'home'
 

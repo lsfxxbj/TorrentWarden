@@ -8,7 +8,13 @@
   >
     <!-- 顶部：左侧图标 + 中间标题区 + 右侧状态点 -->
     <div class="card-header">
-      <img v-if="getIconUrl(item.iconUrl)" :src="getIconUrl(item.iconUrl)" class="card-icon" alt="图标" />
+      <img
+        v-if="getIconUrl(item.iconUrl)"
+        :src="getIconUrl(item.iconUrl)"
+        class="card-icon"
+        alt="图标"
+        @error="onIconError(item.iconUrl)"
+      />
       <div v-else class="card-icon-placeholder">{{ getInitial(item.name) }}</div>
       <div class="card-title-group">
         <div class="card-title-row">
@@ -48,18 +54,24 @@
 <script setup>
 import { StarFilled } from '@element-plus/icons-vue';
 import { formatSize } from '../../utils/format';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
-// 使用 import.meta.glob 获取 siteicons 目录下所有图标 URL
-const iconModules = import.meta.glob('../../assets/siteicons/*', { eager: true, as: 'url' });
+// 仓库内置图标（构建期收集）；运行时新下载的图标由后端 /icons 提供
+const iconModules = import.meta.glob('../../assets/siteicons/*', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
 const iconMap = computed(() => {
   const map = {};
   for (const [path, url] of Object.entries(iconModules)) {
-    const fileName = path.split('/').pop(); // 获取文件名
-    map[fileName] = url;
+    map[path.split('/').pop()] = url;
   }
   return map;
 });
+
+// 加载失败的图标回退到首字母占位，避免显示破图
+const failedIcons = ref(new Set());
 
 defineProps({
   item: {
@@ -74,26 +86,29 @@ function getInitial(name) {
   return name ? name.charAt(0).toUpperCase() : '?';
 }
 
-// 计算图标 URL
-function getIconUrl(iconUrl) {
-  if (!iconUrl) return '';
-  // 兼容旧数据：若包含 /icons/ 前缀，提取文件名
-  const fileName = iconUrl.includes('/') ? iconUrl.split('/').pop() : iconUrl;
-  return iconMap.value[fileName] || '';
+function fileNameOf(iconUrl) {
+  return iconUrl.includes('/') ? iconUrl.split('/').pop() : iconUrl;
 }
 
-// 计算平均做种时间（天），保留一位小数
+function getIconUrl(iconUrl) {
+  if (!iconUrl) return '';
+  const fileName = fileNameOf(iconUrl);
+  if (failedIcons.value.has(fileName)) return '';
+  return iconMap.value[fileName] || `/icons/${encodeURIComponent(fileName)}`;
+}
+
+function onIconError(iconUrl) {
+  const fileName = fileNameOf(iconUrl);
+  failedIcons.value = new Set([...failedIcons.value, fileName]);
+}
+
 function formatAverageDays(item) {
   const totalSeconds = item.seedingTime || 0;
   const count = item.seedCount || 0;
   if (count === 0 || totalSeconds <= 0) return '0.0 天';
-  const avgSeconds = totalSeconds / count;
-  const days = avgSeconds / 86400;
-  return `${days.toFixed(1)} 天`;
+  return `${(totalSeconds / count / 86400).toFixed(1)} 天`;
 }
 </script>
-
-
 
 <style scoped>
 .nav-card {

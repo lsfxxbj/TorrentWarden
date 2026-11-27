@@ -164,7 +164,7 @@ docker compose logs -f
 ### 注意
 
 - 镜像默认以 `root` 运行；对外暴露前请配置反向代理、访问控制并按需改为非 root 用户。
-- 容器内的导航图标缓存目录与 `/icons` 静态目录不一致，远程图标自动本地化在容器部署下可能不生效；如需该功能，建议以非容器方式运行或自行调整 Dockerfile 中的目录映射。
+- 导航图标统一存放在 `backend/data/icons`（容器内为 `/app/data/icons`，已随持久化卷保留），由后端 `/icons` 静态目录对外提供；仓库内置的 `frontend/src/assets/siteicons/` 作为回退。新增远程图标会自动本地化并立即生效，无需重新构建前端。
 - **从旧版本升级**：导航数据已由 `data/` 迁到 `config/`。若 `docker-data/data/navigation.json` 仍存在，请先把它移动到 `docker-data/config/navigation.json`，否则升级后导航项会显示为空（本地运行同理，移动 `backend/data/navigation.json` → `backend/config/navigation.json`）。
 - 升级时保留 `docker-data/` 与 `.env`，重新 `docker compose up -d --build` 即可；**不要删除 `/app/config/secret.key` 或更换 `APP_SECRET`**。
 

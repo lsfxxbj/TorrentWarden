@@ -6,7 +6,7 @@
     @update:model-value="v => $emit('update:visible', v)"
   >
     <el-form label-width="100px">
-      <el-form-item label="目标实例">
+      <el-form-item v-if="!isAllView" label="目标实例">
         <el-select v-model="targetInstanceId" placeholder="选择实例" style="width: 100%">
           <el-option
             v-for="inst in instancesStore.instances"
@@ -17,6 +17,14 @@
           />
         </el-select>
       </el-form-item>
+      <el-alert
+        v-else
+        title="聚合视图：将按种子所属实例分组执行"
+        type="info"
+        show-icon
+        :closable="false"
+        style="margin-bottom: 12px;"
+      />
 
       <el-form-item label="作用范围">
         <el-radio-group v-model="scope">
@@ -51,73 +59,47 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue';
-import { ElMessage } from 'element-plus';
-import { useInstancesStore } from '../../stores/instances';
-import { useTorrentsStore } from '../../stores/torrents';
+import { ref } from 'vue';
 import { replaceTrackers } from '../../api/torrents';
+import { useScopedTorrentAction } from '../../composables/useScopedTorrentAction';
 
 const props = defineProps({ visible: Boolean });
 const emit = defineEmits(['update:visible']);
 
-const instancesStore = useInstancesStore();
-const torrentsStore = useTorrentsStore();
-
-const targetInstanceId = ref('');
-const scope = ref('selected');
 const oldTracker = ref('');
 const newTracker = ref('');
-const submitting = ref(false);
 
-const affectedCount = computed(() => {
-  if (scope.value === 'selected') return torrentsStore.selectedKeys.length;
-  if (scope.value === 'filtered') return torrentsStore.filteredList.length;
-  if (scope.value === 'all') return torrentsStore.list.length;
-  return 0;
+const {
+  instancesStore,
+  targetInstanceId,
+  scope,
+  submitting,
+  isAllView,
+  affectedCount,
+  execute,
+} = useScopedTorrentAction({
+  isVisible: () => props.visible,
+  reset: () => {
+    oldTracker.value = '';
+    newTracker.value = '';
+  },
 });
 
-watch(
-  () => props.visible,
-  (visible) => {
-    if (visible) {
-      targetInstanceId.value = instancesStore.currentId !== '__all__'
-        ? instancesStore.currentId
-        : (instancesStore.instances[0]?.id || '');
-      scope.value = 'selected';
-      oldTracker.value = '';
-      newTracker.value = '';
-    }
-  }
-);
-
-async function submit() {
-  if (!targetInstanceId.value) return ElMessage.warning('请选择目标实例');
-  if (!newTracker.value.trim()) return ElMessage.warning('请输入新的 Tracker 地址');
-  if (affectedCount.value === 0) return ElMessage.warning('没有可修改的种子');
-
-  let hashes = [];
-  if (scope.value === 'selected') {
-    hashes = torrentsStore.selectedHashes;
-  } else if (scope.value === 'filtered') {
-    hashes = torrentsStore.filteredList.map(t => t.hash);
-  } else {
-    hashes = torrentsStore.list.map(t => t.hash);
-  }
-
-  submitting.value = true;
-  try {
-    await replaceTrackers(targetInstanceId.value, {
+function submit() {
+  return execute({
+    validate: () => {
+      if (!isAllView.value && !targetInstanceId.value) return '请选择目标实例';
+      if (!newTracker.value.trim()) return '请输入新的 Tracker 地址';
+      return null;
+    },
+    call: (instanceId, hashes) => replaceTrackers(instanceId, {
       hashes,
       oldTracker: oldTracker.value.trim(),
       newTracker: newTracker.value.trim(),
-    });
-    ElMessage.success('替换成功');
-    emit('update:visible', false);
-    await torrentsStore.fetchTorrents(instancesStore.currentId, true, true);
-  } catch (e) {
-    // 错误已由拦截器处理
-  } finally {
-    submitting.value = false;
-  }
+    }),
+    successText: '替换成功',
+    emptyText: '没有可修改的种子',
+    onSuccess: () => emit('update:visible', false),
+  });
 }
 </script>

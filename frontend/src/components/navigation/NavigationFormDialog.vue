@@ -114,40 +114,27 @@ const rules = {
   ],
 };
 
-// 监听 props.item 变化，初始化表单
-watch(
-  () => props.item,
-  (item) => {
-    if (props.visible) {
-      if (item) {
-        form.value = {
-          name: item.name,
-          nickname: item.nickname || '',
-          domainsText: Array.isArray(item.domains) ? item.domains.join('\n') : '',
-          iconUrl: item.iconUrl || '',
-          trackersText: Array.isArray(item.trackers) ? item.trackers.join('\n') : '',
-          openDate: item.openDate || '',
-          closeDate: item.closeDate || '',
-          online: item.online !== undefined ? item.online : false,
-          owned: item.owned !== undefined ? item.owned : false,
-        };
-      } else {
-        form.value = {
-          name: '',
-          nickname: '',
-          domainsText: '',
-          iconUrl: '',
-          trackersText: '',
-          openDate: '',
-          closeDate: '',
-          online: false,
-          owned: false,
-        };
-      }
-    }
-  },
-  { immediate: true }
-);
+function resetForm(item) {
+  form.value = item ? {
+    name: item.name,
+    nickname: item.nickname || '',
+    domainsText: Array.isArray(item.domains) ? item.domains.join('\n') : '',
+    iconUrl: item.iconUrl || '',
+    trackersText: Array.isArray(item.trackers) ? item.trackers.join('\n') : '',
+    openDate: item.openDate || '',
+    closeDate: item.closeDate || '',
+    online: item.online !== undefined ? item.online : false,
+    owned: item.owned !== undefined ? item.owned : false,
+  } : {
+    name: '', nickname: '', domainsText: '', iconUrl: '', trackersText: '',
+    openDate: '', closeDate: '', online: false, owned: false,
+  };
+}
+
+// 每次打开都按当前 item 重置：连续两次「新增」时 props.item 恒为 null，
+// 只监听 item 引用会让上次未提交的内容残留
+watch(() => props.visible, (open) => { if (open) resetForm(props.item); }, { immediate: true });
+watch(() => props.item, (item) => { if (props.visible) resetForm(item); });
 
 async function submitForm() {
   await formRef.value.validate();

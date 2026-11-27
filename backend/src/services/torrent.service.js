@@ -1,6 +1,6 @@
 import instanceModel from '../models/instance.model.js';
 import clientFactory from './client.factory.js';
-import path from 'path';
+import { CLIENT_TYPES } from '../constants.js';
 
 // ==================== 辅助函数 ====================
 
@@ -60,65 +60,22 @@ function validateFileIndices(fileIndices) {
 
 async function withClient(instanceId, fn) {
   const instance = getInstanceOrThrow(instanceId);
-  try {
-    const client = clientFactory.getClient(instance);
-    return await fn(client);
-  } catch (e) {
-    throw e;
-  }
+  const client = clientFactory.getClient(instance);
+  return fn(client);
 }
 
 function isValidSavePath(savePath) {
   if (!savePath || typeof savePath !== 'string') return true;
   if (savePath.includes('..')) return false;
   if (savePath.includes('\0')) return false;
-  if (path.isAbsolute(savePath)) return false;
-  if (/^[a-zA-Z]:[\\/]/.test(savePath)) return false;
-  if (/^\\\\/.test(savePath)) return false;
+  // 下载器的保存目录通常是绝对路径（/downloads 或 D:\downloads），
+  // 这里只拒绝父目录跳转与控制字符；路径由下载器在它自己的机器上解析。
   return true;
-}
-
-// ==================== Transmission 删除检测快照 ====================
-// 将原来的 Map 存储结构改为带时间戳的对象
-const transmissionSnapshots = new Map(); // instanceId -> { hashes: Set, timestamp }
-const SNAPSHOT_TTL = 10 * 60 * 1000; // 10分钟
-
-async function updateTransmissionSnapshot(instance, activeHashes) {
-  const snapshotEntry = transmissionSnapshots.get(instance.id);
-  const now = Date.now();
-
-  if (!snapshotEntry || (now - snapshotEntry.timestamp > SNAPSHOT_TTL)) {
-    // 快照不存在或已过期，全量重建
-    const client = clientFactory.getClient(instance);
-    const torrents = await client.getTorrents();
-    transmissionSnapshots.set(instance.id, {
-      hashes: new Set(torrents.map(t => t.hash)),
-      timestamp: now,
-    });
-    return [];
-  }
-
-  const snapshot = snapshotEntry.hashes;
-  const removedHashes = [];
-  const activeSet = new Set(activeHashes);
-  snapshot.forEach(hash => {
-    if (!activeSet.has(hash)) {
-      removedHashes.push(hash);
-    }
-  });
-
-  transmissionSnapshots.set(instance.id, {
-    hashes: new Set(activeHashes),
-    timestamp: now,
-  });
-  return removedHashes;
 }
 
 // ==================== 服务定义 ====================
 
 const torrentService = {
-  // 原有方法...
-
   async getTorrentsForInstance(instanceId) {
     const instance = getInstanceOrThrow(instanceId);
     const torrents = await withClient(instanceId, (client) => client.getTorrents());
@@ -154,7 +111,6 @@ const torrentService = {
     return { torrents: allTorrents, errors };
   },
 
-  // 新增：单实例增量
   async getInstanceIncremental(instanceId) {
     const instance = getInstanceOrThrow(instanceId);
     const client = clientFactory.getClient(instance);
@@ -163,10 +119,10 @@ const torrentService = {
     let changedHashes = [];
     let removedHashes = [];
 
-    if (instance.type === 'transmission') {
+    if (instance.type === CLIENT_TYPES.TRANSMISSION) {
       changedHashes = await client.getRecentlyActiveHashes();
-      removedHashes =  []; // 不检测删除，依赖全量同步
-    } else if (instance.type === 'qbittorrent') {
+      // recently-active 无法推断删除，由前端定期全量同步兜底
+    } else if (instance.type === CLIENT_TYPES.QBITTORRENT) {
       const syncResult = await client.getSyncMainData();
       fullSync = syncResult.fullSync;
       changedHashes = syncResult.changedHashes;
@@ -182,7 +138,6 @@ const torrentService = {
     };
   },
 
-  // 其余方法保持不变...
   async getTorrentFiles(instanceId, hash) {
     validateHash(hash);
     return withClient(instanceId, (client) => client.getFiles(hash));
@@ -212,7 +167,7 @@ const torrentService = {
       throw new Error('保存路径格式无效');
     }
     if (savePath && !isValidSavePath(savePath)) {
-      throw new Error('保存路径包含非法字符或为绝对路径');
+      throw new Error('保存路径包含非法字符');
     }
     await withClient(instanceId, (client) =>
       client.addTorrent({ urls: urls?.trim(), fileBuffer, savePath })
@@ -287,7 +242,7 @@ const torrentService = {
   async moveTorrents(instanceId, hashes, savePath) {
     if (!Array.isArray(hashes) || hashes.length === 0) throw new Error('请选择要移动的种子');
     if (!savePath || typeof savePath !== 'string') throw new Error('保存路径不能为空');
-    if (!isValidSavePath(savePath)) throw new Error('保存路径包含非法字符或为绝对路径');
+    if (!isValidSavePath(savePath)) throw new Error('保存路径包含非法字符');
     hashes.forEach(validateHash);
     await withClient(instanceId, (client) => {
       if (typeof client.moveTorrents !== 'function') throw new Error('客户端不支持移动种子');

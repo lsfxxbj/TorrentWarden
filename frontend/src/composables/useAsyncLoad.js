@@ -46,7 +46,10 @@ export function useAsyncLoad(fetcher, paramsRef, options = {}) {
     }
   }
 
+  let requestSeq = 0;
+
   async function load(params) {
+    const seq = ++requestSeq;
     if (!params || params.some(p => p == null || p === '')) {
       data.value = [];
       return;
@@ -59,7 +62,6 @@ export function useAsyncLoad(fetcher, paramsRef, options = {}) {
         data.value = cached.data;
         return;
       } else if (cached) {
-        // 过期，删除
         cache.delete(cacheKey);
       }
     }
@@ -67,6 +69,7 @@ export function useAsyncLoad(fetcher, paramsRef, options = {}) {
     loading.value = true;
     try {
       const result = await fetcher(...params);
+      if (seq !== requestSeq) return; // 参数已变化，丢弃过期响应
       data.value = result;
       if (useCache) {
         cache.set(cacheKey, { data: result, timestamp: Date.now(), ttl });
@@ -74,10 +77,10 @@ export function useAsyncLoad(fetcher, paramsRef, options = {}) {
         cleanupExpired();
       }
     } catch (e) {
-      data.value = [];
+      if (seq === requestSeq) data.value = [];
       // 错误已在拦截器处理，这里静默
     } finally {
-      loading.value = false;
+      if (seq === requestSeq) loading.value = false;
     }
   }
 

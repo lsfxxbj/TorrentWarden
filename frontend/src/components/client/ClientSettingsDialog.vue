@@ -1,5 +1,10 @@
 <template>
-  <el-dialog v-model="visible" title="设置" width="700px">
+  <el-dialog
+    :model-value="visible"
+    title="设置"
+    width="700px"
+    @update:model-value="v => emit('update:visible', v)"
+  >
     <el-tabs v-model="activeTab" class="settings-tabs">
       <!-- 基本设置 -->
       <el-tab-pane label="基本设置" name="basic">
@@ -78,20 +83,6 @@
         </el-form>
       </el-tab-pane>
 
-      <!-- 分类设置（占位） -->
-      <el-tab-pane label="分类设置" name="category">
-        <div class="placeholder-content">
-          <el-empty description="分类管理功能开发中" :image-size="80" />
-        </div>
-      </el-tab-pane>
-
-      <!-- 标签设置（占位） -->
-      <el-tab-pane label="标签设置" name="tag">
-        <div class="placeholder-content">
-          <el-empty description="标签管理功能开发中" :image-size="80" />
-        </div>
-      </el-tab-pane>
-
       <!-- 高级设置 -->
       <el-tab-pane label="高级设置" name="advanced">
         <el-form label-width="160px">
@@ -122,9 +113,6 @@
           <el-form-item label="全量种子缓存(秒)">
             <el-input-number v-model="backendFullTorrentsTtl" :min="10" :max="600" :step="10" />
           </el-form-item>
-          <el-form-item label="Transmission快照(秒)">
-            <el-input-number v-model="backendTransmissionSnapshotTtl" :min="60" :max="3600" :step="60" />
-          </el-form-item>
           <el-form-item label="实例统计缓存(秒)">
             <el-input-number v-model="backendSummaryInstancesTtl" :min="5" :max="300" :step="5" />
           </el-form-item>
@@ -142,7 +130,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useInstancesStore } from '../../stores/instances';
 import { useTorrentsStore } from '../../stores/torrents';
@@ -151,7 +139,11 @@ import { PAGE_SIZE_OPTIONS } from '../../constants/config';
 import { ALL_COLUMN_OPTIONS } from '../../constants/torrent';
 import { getAppConfig, updateAppConfig } from '../../api/config';
 
-const visible = defineModel({ type: Boolean, default: false });
+// 与其他对话框统一使用 v-model:visible
+const props = defineProps({
+  visible: Boolean,
+});
+const emit = defineEmits(['update:visible']);
 
 const instancesStore = useInstancesStore();
 const torrentsStore = useTorrentsStore();
@@ -167,9 +159,8 @@ const frontendFullSyncInterval = ref(300);
 const frontendAutoRefreshInterval = ref(60);
 const frontendInstanceStatusInterval = ref(300);
 
-// 后端参数字段
+// 后端缓存参数（单位：秒，提交时换算为毫秒）
 const backendFullTorrentsTtl = ref(30);
-const backendTransmissionSnapshotTtl = ref(600);
 const backendSummaryInstancesTtl = ref(10);
 const backendSummaryTrackerTtl = ref(60);
 const backendCrossSeedTtl = ref(30);
@@ -195,22 +186,26 @@ function loadSettings() {
 
   // 后端参数从 API 获取
   getAppConfig().then(config => {
-    backendFullTorrentsTtl.value = config.cache.ttl.fullTorrents / 1000;
-    backendTransmissionSnapshotTtl.value = config.cache.ttl.transmissionSnapshot / 1000;
-    backendSummaryInstancesTtl.value = config.cache.ttl.summaryInstances / 1000;
-    backendSummaryTrackerTtl.value = config.cache.ttl.summaryTracker / 1000;
-    backendCrossSeedTtl.value = config.cache.ttl.crossSeed / 1000;
+    const ttl = config.cache?.ttl || {};
+    backendFullTorrentsTtl.value = (ttl.fullTorrents ?? 30000) / 1000;
+    backendSummaryInstancesTtl.value = (ttl.summaryInstances ?? 10000) / 1000;
+    backendSummaryTrackerTtl.value = (ttl.summaryTracker ?? 60000) / 1000;
+    backendCrossSeedTtl.value = (ttl.crossSeed ?? 30000) / 1000;
   }).catch(() => {});
 }
 
 async function saveFrontendCacheSettings() {
-  await torrentsStore.updateCacheSettings({
-    cacheTtl: frontendCacheTtl.value * 1000,
-    fullSyncInterval: frontendFullSyncInterval.value * 1000,
-    autoRefreshInterval: frontendAutoRefreshInterval.value * 1000,
-    instanceStatusRefreshInterval: frontendInstanceStatusInterval.value * 1000,
-  });
-  ElMessage.success('前端设置已保存');
+  try {
+    await torrentsStore.updateCacheSettings({
+      cacheTtl: frontendCacheTtl.value * 1000,
+      fullSyncInterval: frontendFullSyncInterval.value * 1000,
+      autoRefreshInterval: frontendAutoRefreshInterval.value * 1000,
+      instanceStatusRefreshInterval: frontendInstanceStatusInterval.value * 1000,
+    });
+    ElMessage.success('前端设置已保存');
+  } catch (e) {
+    // 错误已由拦截器处理
+  }
 }
 
 async function saveBackendCacheSettings() {
@@ -219,7 +214,6 @@ async function saveBackendCacheSettings() {
       cache: {
         ttl: {
           fullTorrents: backendFullTorrentsTtl.value * 1000,
-          transmissionSnapshot: backendTransmissionSnapshotTtl.value * 1000,
           summaryInstances: backendSummaryInstancesTtl.value * 1000,
           summaryTracker: backendSummaryTrackerTtl.value * 1000,
           crossSeed: backendCrossSeedTtl.value * 1000,
@@ -232,9 +226,9 @@ async function saveBackendCacheSettings() {
   }
 }
 
-onMounted(() => {
-  loadSettings();
-});
+// 每次打开都重新读取，避免同页内关闭再打开时显示过期配置
+watch(() => props.visible, (open) => { if (open) loadSettings(); });
+onMounted(loadSettings);
 </script>
 
 <style scoped>
@@ -245,11 +239,5 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-.placeholder-content {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 300px;
 }
 </style>

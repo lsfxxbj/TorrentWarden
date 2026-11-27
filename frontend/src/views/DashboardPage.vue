@@ -31,7 +31,7 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue';
-import * as echarts from 'echarts';
+import { echarts } from '../utils/echarts';
 import { useInstancesStore } from '../stores/instances';
 import { useTorrentsStore } from '../stores/torrents';
 import { formatSize, formatSpeed, formatDate } from '../utils/format';
@@ -44,6 +44,8 @@ const trackerChartRef = ref(null);
 let speedChart = null;
 let trackerChart = null;
 let refreshTimer = null;
+// async onMounted 在 await 之后仍会继续执行，卸载标记防止重新注册监听/定时器
+let disposed = false;
 
 // 速度历史数据（用于折线图）
 const MAX_HISTORY_POINTS = 30;
@@ -52,6 +54,7 @@ const lastUpdateText = ref('');
 
 // ==================== 图表初始化 ====================
 function initCharts() {
+  if (disposed) return;
   if (speedChartRef.value) {
     speedChart = echarts.init(speedChartRef.value);
   }
@@ -70,13 +73,15 @@ function handleResize() {
 async function refreshData() {
   try {
     // 使用 store 中的聚合统计接口
-    const summary = await torrentsStore.fetchSummary(true);
+    // 请求失败时 store 会吞掉 rejection 并返回 undefined，这里兜底避免解构报错
+    const summary = (await torrentsStore.fetchSummary(true)) || {};
     const now = new Date();
     const timeStr = now.toLocaleTimeString('zh-CN', { hour12: false });
 
     // 构建速度历史条目
+    const currentInstances = summary.instances || [];
     const historyEntry = { time: timeStr };
-    summary.instances.forEach(inst => {
+    currentInstances.forEach(inst => {
       historyEntry[`${inst.name}-下载`] = inst.downloadSpeed || 0;
       historyEntry[`${inst.name}-上传`] = inst.uploadSpeed || 0;
     });
@@ -85,11 +90,11 @@ async function refreshData() {
       speedHistory.shift();
     }
 
-    // 更新折线图
-    updateSpeedChart();
+    // 只按当前实例生成 series：历史条目里已删除/已改名实例的旧 key 不再出现在图例中
+    updateSpeedChart(currentInstances.map(inst => inst.name));
 
     // 更新 Tracker 柱形图（使用 summary 中的 trackers）
-    updateTrackerChart(summary.trackers);
+    updateTrackerChart(summary.trackers || []);
 
     lastUpdateText.value = summary.updateTime ? formatDate(summary.updateTime) : timeStr;
   } catch (e) {
@@ -98,14 +103,14 @@ async function refreshData() {
 }
 
 // ==================== 折线图更新 ====================
-function updateSpeedChart() {
+function updateSpeedChart(instanceNames = []) {
   if (!speedChart) return;
 
+  // 以当前实例名为准，避免收集历史条目中的旧名称
   const seriesNames = new Set();
-  speedHistory.forEach(entry => {
-    Object.keys(entry).forEach(key => {
-      if (key !== 'time') seriesNames.add(key);
-    });
+  instanceNames.forEach(name => {
+    seriesNames.add(`${name}-下载`);
+    seriesNames.add(`${name}-上传`);
   });
 
   const timeAxis = speedHistory.map(entry => entry.time);
@@ -155,7 +160,7 @@ function updateSpeedChart() {
     },
     series,
     animationDuration: 300,
-  });
+  }, { replaceMerge: ['series', 'legend'] });
 }
 
 // ==================== 柱形图更新 ====================
@@ -245,12 +250,15 @@ function updateTrackerChart(trackers) {
 // ==================== 生命周期 ====================
 onMounted(async () => {
   await instancesStore.fetchInstances();
+  if (disposed) return;
   initCharts();
   await refreshData();
+  if (disposed) return;
   refreshTimer = setInterval(refreshData, 5000);
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   if (refreshTimer) {
     clearInterval(refreshTimer);
     refreshTimer = null;
