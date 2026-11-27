@@ -12,6 +12,22 @@
 - **站点导航**：导航项管理、图标本地化、种子与站点的关联统计
 - **细节管理**：分类 / 标签 / Tracker 管理、文件优先级、Peer 与 Tracker 详情
 
+## 界面预览
+
+> 截图中的内网地址、种子名称、Hash 与本地路径已做脱敏处理。
+
+### 首页
+
+![首页](docs/screenshots/home.png)
+
+### 客户端
+
+![客户端：多实例种子列表与详情面板](docs/screenshots/client.png)
+
+### 辅种
+
+![辅种管理：跨实例种子分析](docs/screenshots/cross-seed.png)
+
 ## 技术栈
 
 | 层 | 技术 |
