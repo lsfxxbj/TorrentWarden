@@ -15,16 +15,21 @@ function createEmptySummaryCache() {
     instancesTimestamp: 0,
     instancesRefreshing: false,
     instancesRefreshPromise: null,
+    instancesLastFailedAt: 0,
     trackerData: null,
     trackerTimestamp: 0,
     trackerRefreshing: false,
     trackerRefreshPromise: null,
+    trackerLastFailedAt: 0,
   };
 }
 
 function createEmptyCrossSeedCache() {
-  return { data: [], total: 0, timestamp: 0, refreshing: false, refreshPromise: null };
+  return { data: [], total: 0, timestamp: 0, refreshing: false, refreshPromise: null, lastFailedAt: 0 };
 }
+
+// 下游不可用时，刷新失败后的退避时间，避免每个请求都触发一次全量拉取
+const RETRY_BACKOFF_MS = 5000;
 
 let summaryCache = createEmptySummaryCache();
 let crossSeedCache = createEmptyCrossSeedCache();
@@ -147,10 +152,13 @@ async function refreshCrossSeedData() {
   const groupMap = new Map();
   results.forEach(({ inst, torrents }) => {
     torrents.forEach(t => {
-      // 按 infohash 分组：同一内容在多个实例做种时 hash 相同
+      // 按 infohash 分组：同一内容在多个实例做种时 hash 相同。
+      // qB 的 hash 为小写、Transmission 的 hashString 常为大写，统一大小写后再分组，
+      // 否则同一内容跨两类客户端会被拆成两组，辅种检测漏报。
       if (!t.hash) return;
-      if (!groupMap.has(t.hash)) {
-        groupMap.set(t.hash, {
+      const groupKey = String(t.hash).toLowerCase();
+      if (!groupMap.has(groupKey)) {
+        groupMap.set(groupKey, {
           uniqueKey: t.hash,
           name: t.name,
           size: t.size,
@@ -158,7 +166,7 @@ async function refreshCrossSeedData() {
           directorySet: new Set(),
         });
       }
-      const group = groupMap.get(t.hash);
+      const group = groupMap.get(groupKey);
       group.instances.push({
         instanceId: inst.id,
         instanceName: inst.name,
@@ -275,7 +283,8 @@ export const aggregateService = {
     const trackerTtl = getConfig().cache.ttl.summaryTracker;
 
     let instanceStats = summaryCache.instancesData;
-    if (!instanceStats || (now - summaryCache.instancesTimestamp > instancesTtl)) {
+    const instancesDue = !instanceStats || (now - summaryCache.instancesTimestamp > instancesTtl);
+    if (instancesDue && (now - summaryCache.instancesLastFailedAt > RETRY_BACKOFF_MS)) {
       const generation = cacheGeneration;
       if (!summaryCache.instancesRefreshing) {
         summaryCache.instancesRefreshing = true;
@@ -288,6 +297,7 @@ export const aggregateService = {
           })
           .catch(e => {
             console.warn('刷新实例统计失败', e);
+            summaryCache.instancesLastFailedAt = Date.now();
           })
           .finally(() => {
             // invalidateInstanceCache 只递增代次、不重建缓存对象，这里必须无条件清理标志位，
@@ -306,7 +316,8 @@ export const aggregateService = {
     }
 
     let trackers = summaryCache.trackerData;
-    if (!trackers || (now - summaryCache.trackerTimestamp > trackerTtl)) {
+    const trackersDue = !trackers || (now - summaryCache.trackerTimestamp > trackerTtl);
+    if (trackersDue && (now - summaryCache.trackerLastFailedAt > RETRY_BACKOFF_MS)) {
       const generation = cacheGeneration;
       if (!summaryCache.trackerRefreshing) {
         summaryCache.trackerRefreshing = true;
@@ -319,6 +330,7 @@ export const aggregateService = {
           })
           .catch(e => {
             console.warn('刷新 Tracker 统计失败', e);
+            summaryCache.trackerLastFailedAt = Date.now();
           })
           .finally(() => {
             if (summaryCache.trackerRefreshPromise === refreshPromise) {
@@ -345,9 +357,10 @@ export const aggregateService = {
     const now = Date.now();
     const crossSeedTtl = getConfig().cache.ttl.crossSeed;
 
-    // timestamp === 0 表示从未刷新；避免空结果时每次请求都触发全量刷新
-    const needsRefresh = crossSeedCache.timestamp === 0 ||
-      (now - crossSeedCache.timestamp > crossSeedTtl);
+    // timestamp === 0 表示从未刷新；失败后短时间内退避，避免下游故障时请求风暴
+    const needsRefresh = (crossSeedCache.timestamp === 0 ||
+      (now - crossSeedCache.timestamp > crossSeedTtl)) &&
+      (now - crossSeedCache.lastFailedAt > RETRY_BACKOFF_MS);
     if (needsRefresh && !crossSeedCache.refreshing) {
       const generation = cacheGeneration;
       crossSeedCache.refreshing = true;
@@ -360,6 +373,7 @@ export const aggregateService = {
         })
         .catch(e => {
           console.warn('刷新辅种缓存失败', e);
+          crossSeedCache.lastFailedAt = Date.now();
         })
         .finally(() => {
           // 同 getSummary：代次变化时不能跳过标志位清理，否则 refreshing 永久卡住
@@ -371,7 +385,8 @@ export const aggregateService = {
       crossSeedCache.refreshPromise = refreshPromise;
     }
 
-    if (crossSeedCache.refreshPromise) {
+    // 已有数据时立即返回旧值，后台刷新不阻塞请求（stale-while-revalidate）
+    if (crossSeedCache.timestamp === 0 && crossSeedCache.refreshPromise) {
       await crossSeedCache.refreshPromise;
     }
 

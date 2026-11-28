@@ -21,9 +21,10 @@ export const updateAppConfig = asyncHandler(async (req, res) => {
     for (const key of allowedKeys) {
       if (ttlPatch[key] === undefined) continue;
       const val = Number(ttlPatch[key]);
-      // Number('Infinity') 有限性检查，避免把 TTL 写成永不过期；非法值明确报错而非静默丢弃
-      if (!Number.isFinite(val) || val <= 0 || val > 86400000) {
-        const err = new Error(`${key} 必须是 1 ~ 86400000 之间的数字`);
+      // 有限性检查 + 1000ms 下限：TTL 过小会让缓存几乎立刻失效，
+      // 等于把每个请求放大成对所有下载器的全量拉取（也是未授权配置接口的放大器）
+      if (!Number.isFinite(val) || val < 1000 || val > 86400000) {
+        const err = new Error(`${key} 必须是 1000 ~ 86400000 之间的数字`);
         err.status = 400;
         throw err;
       }

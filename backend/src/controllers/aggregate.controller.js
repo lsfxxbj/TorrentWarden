@@ -19,9 +19,21 @@ export const getByHashes = asyncHandler(async (req, res) => {
     err.status = 400;
     throw err;
   }
+  const MAX_ITEMS = 50;
+  const MAX_HASHES_PER_ITEM = 2000;
+  if (items.length > MAX_ITEMS) {
+    const err = new Error(`单次最多查询 ${MAX_ITEMS} 个实例`);
+    err.status = 400;
+    throw err;
+  }
   for (const item of items) {
     if (!item.instanceId || !Array.isArray(item.hashes)) {
       const err = new Error('items 中每项必须包含 instanceId 和 hashes 数组');
+      err.status = 400;
+      throw err;
+    }
+    if (item.hashes.length > MAX_HASHES_PER_ITEM) {
+      const err = new Error(`单个实例最多查询 ${MAX_HASHES_PER_ITEM} 个哈希`);
       err.status = 400;
       throw err;
     }

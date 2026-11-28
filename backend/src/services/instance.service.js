@@ -2,6 +2,7 @@ import instanceModel from '../models/instance.model.js';
 import clientFactory from './client.factory.js';
 import { CLIENT_TYPES } from '../constants.js';
 import { aggregateService } from './aggregate.service.js';   // 新增导入
+import { isValidUrlBase } from '../utils/url-guard.js';
 
 // 简单的主机格式验证（允许IP或域名）
 function isValidHost(host) {
@@ -14,11 +15,10 @@ function isValidHost(host) {
   return domainRegex.test(host);
 }
 
-function validateInstanceData(data, isUpdate = false) {
-  const { name, type, host, port, username, password, useSSL, urlBase, enabled } = data;
-  if (!name || typeof name !== 'string' || name.trim() === '') {
-    throw new Error('实例名称不能为空');
-  }
+// 连接字段校验：create / update / testConnection 共用同一套规则，
+// 避免「测试连接」接口成为绕过校验的任意地址探针。
+function validateConnectionFields(data) {
+  const { type, host, port, username, password, useSSL, urlBase } = data;
   if (!type || ![CLIENT_TYPES.TRANSMISSION, CLIENT_TYPES.QBITTORRENT].includes(type)) {
     throw new Error('不支持的客户端类型');
   }
@@ -32,8 +32,28 @@ function validateInstanceData(data, isUpdate = false) {
   if (password !== undefined && password !== null && typeof password !== 'string') {
     throw new Error('密码格式无效');
   }
-  const useSSLBoolean = useSSL === true || useSSL === 'true' || useSSL === 1 || useSSL === '1';
   const safeUrlBase = urlBase && typeof urlBase === 'string' ? urlBase.trim() : '';
+  if (!isValidUrlBase(safeUrlBase)) {
+    throw new Error('URL 路径格式无效');
+  }
+  const useSSLBoolean = useSSL === true || useSSL === 'true' || useSSL === 1 || useSSL === '1';
+  return {
+    type,
+    host: host.trim(),
+    port: portNum,
+    username: username || '',
+    password: password || '',
+    useSSL: useSSLBoolean,
+    urlBase: safeUrlBase,
+  };
+}
+
+function validateInstanceData(data, isUpdate = false) {
+  const { name, enabled } = data;
+  if (!name || typeof name !== 'string' || name.trim() === '') {
+    throw new Error('实例名称不能为空');
+  }
+  const fields = validateConnectionFields(data);
   
   let enabledBoolean;
   if (enabled !== undefined) {
@@ -44,13 +64,7 @@ function validateInstanceData(data, isUpdate = false) {
 
   return {
     name: name.trim(),
-    type,
-    host: host.trim(),
-    port: portNum,
-    username: username || '',
-    password: password || '',
-    useSSL: useSSLBoolean,
-    urlBase: safeUrlBase,
+    ...fields,
     enabled: enabledBoolean,
   };
 }
@@ -59,27 +73,35 @@ function isValidId(id) {
   return typeof id === 'string' && /^[0-9a-fA-F-]{36}$/.test(id);
 }
 
+// 版本信息带 TTL 缓存：GET /api/instances 会被前端定时轮询，
+// 不应每次都对每个下载器发一次请求（甚至触发一次登录）。
+const VERSION_TTL = 60 * 1000;
+const versionCache = new Map();
+
+async function resolveClientVersion(inst) {
+  const cached = versionCache.get(inst.id);
+  if (cached && Date.now() - cached.timestamp < VERSION_TTL) return cached.version;
+  try {
+    const version = await clientFactory.getClient(inst).getVersion();
+    const value = version ?? null;
+    versionCache.set(inst.id, { version: value, timestamp: Date.now() });
+    return value;
+  } catch {
+    // 失败也写入缓存（带 TTL），避免实例不可达时每次轮询都等一个超时
+    versionCache.set(inst.id, { version: null, timestamp: Date.now() });
+    return null;
+  }
+}
+
 const instanceService = {
   async getInstancesWithVersion() {
     const instances = instanceModel.getAll();
-    const withVersion = await Promise.all(
-      instances.map(async (inst) => {
-        const safe = { ...inst, hasPassword: !!inst.password };
-        delete safe.password;
-        try {
-          if (inst.enabled) {
-            const client = clientFactory.getClient(inst);
-            safe.clientVersion = await client.getVersion();
-          } else {
-            safe.clientVersion = null;
-          }
-        } catch {
-          safe.clientVersion = null;
-        }
-        return safe;
-      })
-    );
-    return withVersion;
+    return Promise.all(instances.map(async (inst) => {
+      const safe = { ...inst, hasPassword: !!inst.password };
+      delete safe.password;
+      safe.clientVersion = inst.enabled ? await resolveClientVersion(inst) : null;
+      return safe;
+    }));
   },
 
   async createInstance(data) {
@@ -122,6 +144,7 @@ const instanceService = {
     });
 
     clientFactory.invalidateClient(id);
+    versionCache.delete(id);
     // 新增：使聚合服务中该实例的缓存失效
     aggregateService.invalidateInstanceCache(id);
 
@@ -136,6 +159,7 @@ const instanceService = {
     if (!existed) throw new Error('实例不存在');
     await instanceModel.delete(id);
     clientFactory.invalidateClient(id);
+    versionCache.delete(id);
     // 新增：使聚合服务中该实例的缓存失效
     aggregateService.invalidateInstanceCache(id);
 
@@ -176,16 +200,14 @@ const instanceService = {
       }
     }
 
+    // 与 create/update 使用同一套字段校验，避免本接口被当作任意地址的 SSRF 探针
+    const validated = validateConnectionFields(config);
     const testInstance = {
       id: config.id || `test-${Date.now()}`,
       name: config.name || 'test',
-      type: config.type,
-      host: config.host,
-      port: Number(config.port),
-      username: config.username || '',
-      password: config.password || '',
-      useSSL: !!config.useSSL,
-      urlBase: config.urlBase || (config.type === CLIENT_TYPES.TRANSMISSION ? '/transmission/rpc' : ''),
+      ...validated,
+      urlBase: validated.urlBase ||
+        (validated.type === CLIENT_TYPES.TRANSMISSION ? '/transmission/rpc' : ''),
       timeout: 10000,
     };
 

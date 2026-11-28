@@ -67,14 +67,30 @@ export function useScopedTorrentAction({ isVisible, reset } = {}) {
 
     submitting.value = true;
     try {
-      for (const [instanceId, hashSet] of groups.entries()) {
-        await call(instanceId, [...hashSet]);
+      // 并行提交并汇总结果：部分实例失败时也要给出明确提示，
+      // 且只要有任意成功就刷新数据，避免 UI 与下载器状态不一致。
+      const entries = [...groups.entries()];
+      const results = await Promise.allSettled(
+        entries.map(([instanceId, hashSet]) => call(instanceId, [...hashSet]))
+      );
+      const succeeded = results.filter(r => r.status === 'fulfilled').length;
+      const failed = results.length - succeeded;
+      if (succeeded === 0) {
+        ElMessage.error(`${successText}失败：全部 ${failed} 个实例均未成功`);
+        return;
       }
-      ElMessage.success(`${successText}（${groups.size} 个实例）`);
+      if (failed > 0) {
+        const failedIds = entries
+          .filter((_, i) => results[i].status === 'rejected')
+          .map(([instanceId]) => instanceId);
+        ElMessage.warning(`${successText}：${succeeded} 个实例成功，${failed} 个失败（${failedIds.join('、')}）`);
+      } else {
+        ElMessage.success(`${successText}（${succeeded} 个实例）`);
+      }
       onSuccess?.();
       await torrentsStore.fetchTorrents(instancesStore.currentId, true, true);
     } catch (e) {
-      // 错误已由拦截器处理
+      ElMessage.error('操作失败，请稍后重试');
     } finally {
       submitting.value = false;
     }

@@ -3,6 +3,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import axios from 'axios';
+import { ICON_DIR } from '../utils/paths.js';
+import { assertPublicTarget, assertRedirectTarget } from '../utils/url-guard.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -10,8 +12,7 @@ const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 // 导航项属于用户配置，保存在 config/ 下
 const DATA_FILE = process.env.NAVIGATION_FILE || path.join(PROJECT_ROOT, 'config', 'navigation.json');
-// 与 app.js 的 /icons 静态目录保持一致：运行时下载的图标由后端直接对外提供
-const ICON_DIR = process.env.ICON_DIR || path.join(PROJECT_ROOT, 'data', 'icons');
+// ICON_DIR 由 utils/paths.js 统一提供，与 app.js 的 /icons 静态服务保持同源
 
 let navigationItems = [];
 
@@ -67,23 +68,53 @@ function normalizeItem(item, index) {
   };
 }
 
+// 位图白名单：SVG 作为独立文档被访问时可执行脚本，不能落入公开静态目录
+const ICON_MIME_TO_EXT = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/x-icon': 'ico',
+  'image/vnd.microsoft.icon': 'ico',
+  'image/bmp': 'bmp',
+};
+const MAX_ICON_BYTES = 512 * 1024;
+
 // 下载图标到 ICON_DIR，返回实际落盘的文件名（扩展名以 Content-Type 为准）
 async function downloadIconFromUrl(url, filenameBase) {
   try {
+    // 默认拒绝内网 / 保留地址（含云元数据），需要访问内网图床时显式放开
+    await assertPublicTarget(url, {
+      allowPrivate: process.env.ALLOW_PRIVATE_ICON_HOSTS === 'true',
+    });
+
     const response = await axios.get(url, {
       responseType: 'arraybuffer',
       timeout: 5000,
+      maxContentLength: MAX_ICON_BYTES,
+      maxBodyLength: MAX_ICON_BYTES,
+      maxRedirects: 3,
+      beforeRedirect: assertRedirectTarget,
     });
-    let ext = 'ico';
-    const contentType = response.headers['content-type'] || '';
-    if (contentType.includes('png')) ext = 'png';
-    else if (contentType.includes('svg')) ext = 'svg';
-    else if (contentType.includes('jpg') || contentType.includes('jpeg')) ext = 'jpg';
-    else if (contentType.includes('gif')) ext = 'gif';
+
+    const contentType = String(response.headers['content-type'] || '')
+      .toLowerCase().split(';')[0].trim();
+    const ext = ICON_MIME_TO_EXT[contentType];
+    if (!ext) {
+      console.warn(`图标下载被拒绝（不支持的内容类型 ${contentType || '未知'}）: ${url}`);
+      return null;
+    }
+
+    const buffer = Buffer.from(response.data);
+    if (buffer.length === 0 || buffer.length > MAX_ICON_BYTES) {
+      console.warn(`图标下载被拒绝（内容大小 ${buffer.length}）: ${url}`);
+      return null;
+    }
 
     await fs.mkdir(ICON_DIR, { recursive: true });
-    const fileName = `${filenameBase}.${ext}`;
-    await fs.writeFile(path.join(ICON_DIR, fileName), Buffer.from(response.data));
+    // filenameBase 已由 normalizeName 过滤，这里再用 basename 兜底防止路径分隔符
+    const fileName = `${path.basename(filenameBase)}.${ext}`;
+    await fs.writeFile(path.join(ICON_DIR, fileName), buffer);
     return fileName;
   } catch (e) {
     console.warn(`图标下载失败: ${url} - ${e.message}`);

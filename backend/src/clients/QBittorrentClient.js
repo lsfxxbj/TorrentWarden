@@ -10,6 +10,7 @@ export default class QBittorrentClient {
   constructor(config) {
     this.config = config;
     this.cookie = null;
+    this.loginPromise = null; // 合并并发登录，避免触发 qB 的登录限流
     this.rid = 0; // 增量同步游标
     this.syncQueue = Promise.resolve(); // 串行队列，保证 rid 安全
     const scheme = config.useSSL ? 'https' : 'http';
@@ -27,15 +28,25 @@ export default class QBittorrentClient {
     this.cookie = setCookie ? setCookie.map(c => c.split(';')[0]).join('; ') : '';
   }
 
+  async ensureLoggedIn() {
+    if (this.cookie) return;
+    if (!this.loginPromise) {
+      this.loginPromise = this.login().finally(() => { this.loginPromise = null; });
+    }
+    await this.loginPromise;
+  }
+
   async request(method, url, data = null, headers = {}) {
-    if (!this.cookie) await this.login();
+    await this.ensureLoggedIn();
     const config = { method, url, data, headers: { ...headers, Cookie: this.cookie } };
     try {
       const res = await this.http.request(config);
       return res.data;
     } catch (e) {
       if (e.response && (e.response.status === 401 || e.response.status === 403)) {
-        await this.login();
+        // 先清空 cookie，否则 ensureLoggedIn 会认为已登录而跳过重新认证
+        this.cookie = null;
+        await this.ensureLoggedIn();
         config.headers.Cookie = this.cookie;
         const retry = await this.http.request(config);
         return retry.data;

@@ -5,13 +5,18 @@ import navigationModel from '../models/navigation.model.js';
 // 内存缓存：导航项ID -> 统计数据
 const statsCache = new Map();
 
-// 从 tracker URL 提取主机名
+// 从 tracker URL / 域名提取主机名。
+// 与 navigation.model.js 的 toAbsoluteUrl 保持一致：裸域名先补 scheme，
+// 否则 new URL('example.com') 会抛错并被静默忽略，导致统计永远匹配不上。
 function extractHost(url) {
   if (!url) return null;
+  const raw = String(url).trim();
+  if (!raw) return null;
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
   try {
-    return new URL(url).hostname;
+    return new URL(candidate).hostname;
   } catch {
-    return url;
+    return raw;
   }
 }
 
@@ -21,13 +26,10 @@ function isMatch(navItem, trackerHost) {
 
   if (Array.isArray(navItem.domains)) {
     for (const domain of navItem.domains) {
-      try {
-        const domainHost = new URL(domain).hostname.replace(/^www\./, '');
-        if (trackerHost.replace(/^www\./, '') === domainHost) {
-          return true;
-        }
-      } catch {
-        // 忽略无效域名
+      const domainHost = extractHost(domain);
+      if (!domainHost) continue;
+      if (trackerHost.replace(/^www\./, '') === String(domainHost).replace(/^www\./, '')) {
+        return true;
       }
     }
   }
@@ -45,7 +47,17 @@ function isMatch(navItem, trackerHost) {
 }
 
 // 计算并刷新统计数据，返回合并后的导航列表（不写入文件）
+// 并发调用合并为一次，避免重复把所有实例的种子全量拉一遍。
+let statsRefreshPromise = null;
+
 export async function refreshNavigationStats() {
+  if (statsRefreshPromise) return statsRefreshPromise;
+  statsRefreshPromise = doRefreshNavigationStats()
+    .finally(() => { statsRefreshPromise = null; });
+  return statsRefreshPromise;
+}
+
+async function doRefreshNavigationStats() {
   const instances = instanceModel.getAll().filter(i => i.enabled !== false);
   const navigationItems = navigationModel.getAll();
 

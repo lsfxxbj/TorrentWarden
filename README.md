@@ -112,15 +112,17 @@ openssl rand -hex 32
 
 docker run -d \
   --name torrentwarden \
-  -p 3000:3000 \
+  -p 127.0.0.1:3000:3000 \
   -e APP_SECRET=<上一步生成的 64 位十六进制字符串> \
+  -e AUTH_USER=<自定义用户名> \
+  -e AUTH_PASS=<自定义强密码> \
   -v "$PWD/docker-data/config:/app/config" \
   -v "$PWD/docker-data/data:/app/data" \
   --restart unless-stopped \
   torrentwarden:latest
 ```
 
-访问 `http://<宿主机 IP>:3000`。
+默认只绑定 `127.0.0.1:3000`，访问 `http://localhost:3000`。若需要局域网 / 公网访问，请把端口映射改为 `-p 3000:3000`，并**同时设置 `AUTH_USER` 与 `AUTH_PASS`**（或在反向代理层做认证 + HTTPS）——未设置凭据时 API 不做鉴权。浏览器会弹出 Basic 认证框，后续同源请求自动携带凭据，前端无需改动。
 
 ### 运行（Compose，推荐）
 
@@ -132,7 +134,7 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-`docker-compose.yml` 已配置端口映射、两个持久化卷、健康检查与重启策略；未设置 `APP_SECRET` 时 Compose 会直接报错，避免生成一次性密钥。
+`docker-compose.yml` 已配置端口映射（默认仅绑定 `127.0.0.1`）、两个持久化卷、健康检查（打 `/api/health`，不触碰下载器）与重启策略；未设置 `APP_SECRET` 时 Compose 会直接报错，避免生成一次性密钥。在 `.env` 中追加 `AUTH_USER` / `AUTH_PASS` 即可启用访问认证。
 
 ### 持久化路径
 
@@ -149,6 +151,10 @@ docker compose logs -f
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | `APP_SECRET` | 无 | 加密主密钥，强烈建议显式设置 |
+| `AUTH_USER` / `AUTH_PASS` | 空 | 同时设置后启用 Basic 认证，保护所有 `/api` 请求（`/api/health` 豁免）；未设置时请在反向代理层做认证 |
+| `ALLOW_PRIVATE_ICON_HOSTS` | `false` | 是否允许图标下载访问内网 / 保留地址。默认拒绝，防止 SSRF |
+| `ALLOWED_SAVE_ROOTS` | 空 | 下载器保存路径白名单（逗号分隔）；设置后 `addTorrent` / `moveTorrents` 只能写入这些根目录 |
+| `ICON_DIR` | `backend/data/icons` | 运行时图标目录，写入方与 `/icons` 静态服务共用同一个值 |
 | `PORT` | `3000` | 监听端口；修改时需同步调整端口映射 |
 | `ALLOWED_ORIGINS` | `http://localhost:5173` | CORS 白名单（逗号分隔）。容器内前后端同源，一般无需修改 |
 | `FRONTEND_DIST` | `/app/public`（镜像内已设） | 前端静态目录 |
@@ -163,18 +169,18 @@ docker compose logs -f
 
 ### 注意
 
-- 镜像默认以 `root` 运行；对外暴露前请配置反向代理、访问控制并按需改为非 root 用户。
+- 镜像基于 Node 20 LTS，并以非 root 用户 `node` 运行；对外暴露前仍建议配置反向代理与 HTTPS。
 - 导航图标统一存放在 `backend/data/icons`（容器内为 `/app/data/icons`，已随持久化卷保留），由后端 `/icons` 静态目录对外提供；仓库内置的 `frontend/src/assets/siteicons/` 作为回退。新增远程图标会自动本地化并立即生效，无需重新构建前端。
 - **从旧版本升级**：导航数据已由 `data/` 迁到 `config/`。若 `docker-data/data/navigation.json` 仍存在，请先把它移动到 `docker-data/config/navigation.json`，否则升级后导航项会显示为空（本地运行同理，移动 `backend/data/navigation.json` → `backend/config/navigation.json`）。
 - 升级时保留 `docker-data/` 与 `.env`，重新 `docker compose up -d --build` 即可；**不要删除 `/app/config/secret.key` 或更换 `APP_SECRET`**。
 
 ## 配置
 
-- 客户端实例在应用内通过「实例管理」添加，数据保存到 `backend/data/clients.json`，密码经 AES-256-CBC 加密后落盘。
+- 客户端实例在应用内通过「实例管理」添加，数据保存到 `backend/data/clients.json`，密码经 AES-256-GCM 加密后落盘（带认证标签，可检测密文篡改；历史 CBC 密文仍可读取，下次保存时自动升级为新格式）。
 - 导航项在应用内通过「导航」页面维护，数据保存到 `backend/config/navigation.json`；仓库附带的这份含真实站点配置，请按需修改。
 - 加密主密钥来自环境变量 `APP_SECRET`；未设置时会在 `backend/config/secret.key` 自动生成。
 - 缓存与刷新间隔等默认值见 `backend/config/settings.json`，也可在应用内「设置」中调整。
-- 可选环境变量：`PORT`（默认 `3000`）、`ALLOWED_ORIGINS`（CORS 白名单，逗号分隔）、`FRONTEND_DIST`、`CONFIG_FILE`、`DATA_FILE`、`NAVIGATION_FILE`、`APP_SECRET`。
+- 可选环境变量：`PORT`、`ALLOWED_ORIGINS`、`FRONTEND_DIST`、`CONFIG_FILE`、`DATA_FILE`、`NAVIGATION_FILE`、`ICON_DIR`、`APP_SECRET`、`AUTH_USER`、`AUTH_PASS`、`ALLOW_PRIVATE_ICON_HOSTS`、`ALLOWED_SAVE_ROOTS`（详见「环境变量」表）。
 
 > `backend/data/` 整个目录与 `backend/config/secret.key` 不入库。`backend/config/navigation.json` 随仓库提供，含真实站点域名与 tracker 地址；该文件已被 git 追踪，在应用内改动后会出现在 `git status` 中，提交前请核对内容。clone 后首次启动会自动生成密钥与空实例列表。
 
@@ -189,7 +195,13 @@ docker compose logs -f
 | `/api/aggregate` | 汇总统计、辅种分析 |
 | `/api/navigation` | 导航项与统计 |
 | `/api/config` | 缓存配置读写 |
+| `/api/health` | 轻量健康检查（不访问下载器，认证豁免） |
 
 ## 说明
 
-本项目仍在开发中，接口与数据结构可能调整。部署到生产环境前，请自行评估网络暴露范围与访问认证等安全配置。
+本项目仍在开发中，接口与数据结构可能调整。部署到生产环境前请确认：
+
+- 服务是否仍只绑定 `127.0.0.1`；若需要远程访问，务必设置 `AUTH_USER` / `AUTH_PASS` 或在反向代理层做认证。
+- Basic 认证凭据以 base64 明文传输，公网访问必须配合 HTTPS。
+- CORS 白名单只约束浏览器，不是访问控制；不要用 `ALLOWED_ORIGINS` 代替鉴权。
+- 图标下载默认拒绝内网 / 保留地址（含云元数据），只有确实需要访问内网图床时才设置 `ALLOW_PRIVATE_ICON_HOSTS=true`。

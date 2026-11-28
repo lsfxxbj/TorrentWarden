@@ -249,12 +249,22 @@ function updateTrackerChart(trackers) {
 
 // ==================== 生命周期 ====================
 onMounted(async () => {
-  await instancesStore.fetchInstances();
+  // 实例列表拉取失败不应中断后续初始化，否则图表与定时刷新都不会建立
+  try {
+    await instancesStore.fetchInstances();
+  } catch (e) {
+    console.warn('实例列表加载失败，仍继续初始化仪表盘', e);
+  }
   if (disposed) return;
   initCharts();
-  await refreshData();
-  if (disposed) return;
-  refreshTimer = setInterval(refreshData, 5000);
+  try {
+    await refreshData();
+  } finally {
+    // 首屏数据失败也要建立定时刷新，避免页面一直停在空白
+    if (!disposed && !refreshTimer) {
+      refreshTimer = setInterval(refreshData, 5000);
+    }
+  }
 });
 
 onBeforeUnmount(() => {

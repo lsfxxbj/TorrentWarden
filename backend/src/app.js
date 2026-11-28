@@ -5,6 +5,8 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import routes from './routes/index.js';
 import errorHandler from './middlewares/error.handler.js';
+import authMiddleware from './middlewares/auth.js';
+import { ICON_DIR } from './utils/paths.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,8 +21,16 @@ app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// 静态文件：导航图标
-app.use('/icons', express.static(path.join(__dirname, '..', 'data', 'icons')));
+// 轻量健康检查：不触碰任何下载器，供容器 healthcheck 使用
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, uptime: Math.floor(process.uptime()) });
+});
+
+// 静态文件：导航图标（与 navigation.model.js 共用同一个 ICON_DIR）
+app.use('/icons', express.static(ICON_DIR));
+
+// 可选认证：设置 AUTH_USER + AUTH_PASS 后所有 /api 请求都需要 Basic 凭据
+app.use('/api', authMiddleware);
 
 // API 路由
 app.use('/api', routes);

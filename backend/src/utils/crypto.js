@@ -6,8 +6,11 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SECRET_FILE = path.join(__dirname, '..', '..', 'config', 'secret.key');
 
-const ALGORITHM = 'aes-256-cbc';
-const IV_LENGTH = 16;
+// 新数据用 AES-256-GCM（自带认证标签，可检测密文篡改）；
+// 旧格式 AES-256-CBC 仅保留解密能力，保证升级后历史密码仍可读取。
+const ALGORITHM = 'aes-256-gcm';
+const IV_LENGTH = 12;
+const LEGACY_ALGORITHM = 'aes-256-cbc';
 
 let SECRET;
 
@@ -58,24 +61,47 @@ function getKey() {
 function encrypt(text) {
   if (!text) return '';
   const iv = crypto.randomBytes(IV_LENGTH);
-  const key = getKey();
-  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-  let encrypted = cipher.update(text, 'utf8', 'hex');
-  encrypted += cipher.final('hex');
-  return `enc:${iv.toString('hex')}:${encrypted}`;
+  const cipher = crypto.createCipheriv(ALGORITHM, getKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `enc2:${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
 }
 
 function decrypt(text) {
-  if (!text || !text.startsWith('enc:')) return text;
+  if (!text || typeof text !== 'string') return text;
+  if (!text.startsWith('enc:') && !text.startsWith('enc2:')) return text;
+
+  // 新格式：GCM，认证标签不匹配（篡改 / 密钥轮换）会直接抛错
+  if (text.startsWith('enc2:')) {
+    const parts = text.split(':');
+    if (parts.length !== 4) throw new Error('凭据格式损坏（enc2 字段数不正确）');
+    try {
+      const iv = Buffer.from(parts[1], 'hex');
+      const tag = Buffer.from(parts[2], 'hex');
+      const encrypted = Buffer.from(parts[3], 'hex');
+      if (iv.length !== IV_LENGTH || tag.length !== 16) {
+        throw new Error('无效的 IV 或认证标签长度');
+      }
+      const decipher = crypto.createDecipheriv(ALGORITHM, getKey(), iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    } catch (e) {
+      throw new Error(`凭据解密失败（密钥可能已轮换或数据被篡改）: ${e.message}`);
+    }
+  }
+
+  // 旧格式：CBC，仅用于读取历史数据；新写入一律走 encrypt() 的 GCM 分支
   const parts = text.split(':');
   if (parts.length !== 3) return text;
-  const iv = Buffer.from(parts[1], 'hex');
-  const encryptedText = parts[2];
-  const key = getKey();
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-  let decrypted = decipher.update(encryptedText, 'hex', 'utf8');
-  decrypted += decipher.final('utf8');
-  return decrypted;
+  try {
+    const iv = Buffer.from(parts[1], 'hex');
+    const decipher = crypto.createDecipheriv(LEGACY_ALGORITHM, getKey(), iv);
+    let decrypted = decipher.update(parts[2], 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+  } catch (e) {
+    throw new Error(`历史凭据解密失败（密钥可能已轮换或数据被篡改）: ${e.message}`);
+  }
 }
 
 export { encrypt, decrypt };

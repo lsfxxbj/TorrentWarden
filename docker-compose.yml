@@ -7,17 +7,26 @@ services:
     container_name: torrentwarden
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      # 默认只监听本机。需要远程访问时改成 "3000:3000"，并务必设置 AUTH_USER / AUTH_PASS
+      # （或在反向代理层做认证）；此服务的 API 无内置鉴权默认放行。
+      - "127.0.0.1:3000:3000"
     environment:
       # 未设置 APP_SECRET 时直接报错，避免使用一次性密钥导致密码无法解密
       APP_SECRET: "${APP_SECRET:?请在项目根目录创建 .env 并填入 APP_SECRET（openssl rand -hex 32）}"
+      # 可选 Basic 认证：两者同时设置后，所有 /api 请求都需要凭据（前端零改动）
+      AUTH_USER: "${AUTH_USER:-}"
+      AUTH_PASS: "${AUTH_PASS:-}"
+      # 可选：允许图标下载访问内网地址；限制下载器保存路径的根目录（逗号分隔）
+      ALLOW_PRIVATE_ICON_HOSTS: "${ALLOW_PRIVATE_ICON_HOSTS:-false}"
+      ALLOWED_SAVE_ROOTS: "${ALLOWED_SAVE_ROOTS:-}"
       # PORT: "3000"
       # ALLOWED_ORIGINS: "http://localhost:3000"
     volumes:
       - ./docker-data/config:/app/config
       - ./docker-data/data:/app/data
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/instances').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      # /api/health 不触碰任何下载器，避免健康检查变成对全部实例的定时轮询
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3

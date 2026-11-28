@@ -1,6 +1,7 @@
 import instanceModel from '../models/instance.model.js';
 import clientFactory from './client.factory.js';
 import { CLIENT_TYPES } from '../constants.js';
+import { validateTorrentLinks } from '../utils/url-guard.js';
 
 // ==================== 辅助函数 ====================
 
@@ -64,13 +65,30 @@ async function withClient(instanceId, fn) {
   return fn(client);
 }
 
+// 可选的根目录白名单（逗号分隔）。设置后 savePath 必须落在其中之一；
+// 未设置时保持原有宽松行为，兼容现有部署。
+const ALLOWED_SAVE_ROOTS = (process.env.ALLOWED_SAVE_ROOTS || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
+function normalizePathForCompare(p) {
+  return p.replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/\/$/, '');
+}
+
 function isValidSavePath(savePath) {
   if (!savePath || typeof savePath !== 'string') return true;
   if (savePath.includes('..')) return false;
   if (savePath.includes('\0')) return false;
+  if (/[\r\n]/.test(savePath)) return false;
   // 下载器的保存目录通常是绝对路径（/downloads 或 D:\downloads），
-  // 这里只拒绝父目录跳转与控制字符；路径由下载器在它自己的机器上解析。
-  return true;
+  // 这里拒绝父目录跳转与控制字符；路径由下载器在它自己的机器上解析。
+  if (ALLOWED_SAVE_ROOTS.length === 0) return true;
+  const target = normalizePathForCompare(savePath);
+  return ALLOWED_SAVE_ROOTS.some(root => {
+    const normalizedRoot = normalizePathForCompare(root);
+    return target === normalizedRoot || target.startsWith(`${normalizedRoot}/`);
+  });
 }
 
 // ==================== 服务定义 ====================
@@ -163,14 +181,19 @@ const torrentService = {
     if ((!urls || typeof urls !== 'string' || urls.trim() === '') && !fileBuffer) {
       throw new Error('请提供链接或种子文件');
     }
+    if (urls !== undefined && urls !== null && typeof urls !== 'string') {
+      throw new Error('链接格式无效');
+    }
     if (savePath && typeof savePath !== 'string') {
       throw new Error('保存路径格式无效');
     }
     if (savePath && !isValidSavePath(savePath)) {
-      throw new Error('保存路径包含非法字符');
+      throw new Error('保存路径不合法或不在允许的根目录内');
     }
+    // 只允许 magnet / http / https，避免把任意协议或带凭据的链接交给下载器
+    const safeUrls = urls ? validateTorrentLinks(urls) : undefined;
     await withClient(instanceId, (client) =>
-      client.addTorrent({ urls: urls?.trim(), fileBuffer, savePath })
+      client.addTorrent({ urls: safeUrls, fileBuffer, savePath })
     );
     return { ok: true };
   },
@@ -242,7 +265,7 @@ const torrentService = {
   async moveTorrents(instanceId, hashes, savePath) {
     if (!Array.isArray(hashes) || hashes.length === 0) throw new Error('请选择要移动的种子');
     if (!savePath || typeof savePath !== 'string') throw new Error('保存路径不能为空');
-    if (!isValidSavePath(savePath)) throw new Error('保存路径包含非法字符');
+    if (!isValidSavePath(savePath)) throw new Error('保存路径不合法或不在允许的根目录内');
     hashes.forEach(validateHash);
     await withClient(instanceId, (client) => {
       if (typeof client.moveTorrents !== 'function') throw new Error('客户端不支持移动种子');
