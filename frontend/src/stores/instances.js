@@ -10,6 +10,8 @@ import { loadJSON, saveJSON } from '../utils/storage';
 import { useTorrentsStore } from './torrents';
 
 const DEFAULT_VIEW_KEY = 'torrentDefaultView';
+// 当前查看的视图单独持久化：侧栏切换只改这里，不污染「默认实例」（星标）的语义
+const CURRENT_VIEW_KEY = 'torrentCurrentView';
 
 export const useInstancesStore = defineStore('instances', {
   state: () => ({
@@ -27,25 +29,31 @@ export const useInstancesStore = defineStore('instances', {
   },
 
   actions: {
+    setCurrentView(viewId) {
+      this.currentId = viewId;
+      saveJSON(CURRENT_VIEW_KEY, viewId);
+    },
+
     async fetchInstances() {
       this.loading = true;
       try {
         this.instances = await getInstances();
         if (!this.instances.length) {
-          this.currentId = null;
+          this.setCurrentView(null);
           this.defaultView = null;
           return;
         }
 
         const enabledInstances = this.instances.filter(i => i.enabled !== false);
         if (enabledInstances.length === 0) {
-          this.currentId = null;
+          this.setCurrentView(null);
           this.defaultView = null;
           saveJSON(DEFAULT_VIEW_KEY, null);
           return;
         }
 
-        let targetView = this.defaultView;
+        // 优先恢复上次查看的视图；失效时再回退到默认实例
+        let targetView = loadJSON(CURRENT_VIEW_KEY, null) || this.defaultView;
         let isValidTarget = false;
 
         if (targetView) {
@@ -64,7 +72,7 @@ export const useInstancesStore = defineStore('instances', {
           saveJSON(DEFAULT_VIEW_KEY, targetView);
         }
 
-        this.currentId = targetView;
+        this.setCurrentView(targetView);
       } finally {
         this.loading = false;
       }
@@ -75,17 +83,17 @@ export const useInstancesStore = defineStore('instances', {
       if (inst && inst.enabled === false) {
         throw new Error('实例已禁用');
       }
-      this.currentId = id;
+      this.setCurrentView(id);
     },
 
     async selectAllInstances() {
-      this.currentId = '__all__';
+      this.setCurrentView('__all__');
     },
 
     async createInstance(data) {
       const inst = await createInstance(data);
       this.instances.push(inst);
-      this.currentId = inst.id;
+      this.setCurrentView(inst.id);
       const torrentsStore = useTorrentsStore();
       await torrentsStore.fetchTorrents(this.currentId, true, true);
     },
@@ -105,12 +113,12 @@ export const useInstancesStore = defineStore('instances', {
       if (this.currentId === id && inst.enabled === false) {
         const firstEnabled = this.instances.find(i => i.enabled !== false && i.id !== id);
         if (firstEnabled) {
-          this.currentId = firstEnabled.id;
+          this.setCurrentView(firstEnabled.id);
           this.defaultView = firstEnabled.id;
           saveJSON(DEFAULT_VIEW_KEY, firstEnabled.id);
           await torrentsStore.fetchTorrents(this.currentId, true, true);
         } else {
-          this.currentId = null;
+          this.setCurrentView(null);
           this.defaultView = null;
           saveJSON(DEFAULT_VIEW_KEY, null);
           torrentsStore.clearCache(); // 清除所有缓存
@@ -128,7 +136,7 @@ export const useInstancesStore = defineStore('instances', {
       const next = this.instances.find(i => i.enabled !== false) || this.instances[0];
       if (this.currentId === id) {
         // 优先切到启用实例，且不保留已删除实例的 id
-        this.currentId = next ? next.id : null;
+        this.setCurrentView(next ? next.id : null);
         if (this.currentId) {
           await torrentsStore.fetchTorrents(this.currentId, true, true);
         } else {
@@ -144,6 +152,8 @@ export const useInstancesStore = defineStore('instances', {
     async setDefaultView(viewId) {
       this.defaultView = viewId;
       saveJSON(DEFAULT_VIEW_KEY, viewId);
+      // 显式设置默认视图时，也让它成为下次启动的视图
+      this.setCurrentView(viewId);
       if (viewId !== '__all__') {
         try {
           const inst = await setDefaultInstance(viewId);

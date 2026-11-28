@@ -17,10 +17,10 @@ function attachInstanceInfo(torrents, instance) {
 
 function getInstanceOrThrow(instanceId) {
   if (!instanceId || typeof instanceId !== 'string' || !/^[0-9a-fA-F-]{36}$/.test(instanceId)) {
-    throw new Error('无效的实例 ID');
+    throw Object.assign(new Error('无效的实例 ID'), { status: 400 });
   }
   const instance = instanceModel.findById(instanceId);
-  if (!instance) throw new Error('实例不存在');
+  if (!instance) throw Object.assign(new Error('实例不存在'), { status: 404 });
   if (instance.enabled === false) {
     const err = new Error('实例已禁用');
     err.status = 403;
@@ -127,6 +127,16 @@ const torrentService = {
       .map(r => ({ instanceId: r.instance.id, instanceName: r.instance.name, message: r.error }));
 
     return { torrents: allTorrents, errors };
+  },
+
+  // 直连实例读取原生统计，绕过 aggregate 的所有缓存层
+  async getInstanceRawStats(instanceId) {
+    return withClient(instanceId, (client) => {
+      if (typeof client.getRawStats !== 'function') {
+        throw new Error('客户端不支持统计查询');
+      }
+      return client.getRawStats();
+    });
   },
 
   async getInstanceIncremental(instanceId) {

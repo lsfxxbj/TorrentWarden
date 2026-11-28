@@ -1,4 +1,15 @@
 import axios from 'axios';
+import { mapWithConcurrency } from '../utils/concurrency.js';
+
+// 超时重试只允许幂等的只读 RPC。写操作（尤其 torrent-add）若首请求已在服务端生效、
+// 仅响应超时，重试会得到 duplicate torrent 或放大副作用，因此不重试：
+// 让请求如实失败，前端刷新后看到的是下载器的真实状态。
+const RETRYABLE_READ_METHODS = new Set([
+  'session-get',
+  'session-stats',
+  'torrent-get',
+  'free-space',
+]);
 
 export default class TransmissionClient {
   constructor(config) {
@@ -45,8 +56,8 @@ export default class TransmissionClient {
         return this.rpc(method, args, false, attempt);
       }
 
-      // 处理超时，自动重试一次
-      if (e.code === 'ECONNABORTED' && attempt < this.maxRetries) {
+      // 处理超时：仅对幂等只读方法自动重试一次
+      if (e.code === 'ECONNABORTED' && attempt < this.maxRetries && RETRYABLE_READ_METHODS.has(method)) {
         console.warn(`Transmission 请求超时，正在重试 (${attempt + 1}/${this.maxRetries})`);
         return this.rpc(method, args, retry, attempt + 1);
       }
@@ -347,26 +358,35 @@ export default class TransmissionClient {
   }
   
   async replaceTrackers(hashes, oldTracker, newTracker) {
-    const results = [];
-    for (const hash of hashes) {
-      const data = await this.rpc('torrent-get', {
-        fields: ['id', 'hashString', 'trackerStats'],
-        ids: [hash],
-      });
-      const torrent = data.torrents?.[0];
-      if (!torrent) continue;
-      const trackers = (torrent.trackerStats || []).map(t => t.announce || t.host).filter(Boolean);
-      const newTrackers = oldTracker
-        ? trackers.filter(t => t !== oldTracker).concat(newTracker)
-        : trackers.concat(newTracker);
-      const uniqueTrackers = [...new Set(newTrackers)];
-      // Transmission 通过设置 trackerReplace 参数实现
-      results.push(this.rpc('torrent-set', {
-        ids: [hash],
-        trackerReplace: uniqueTrackers.map((tracker, index) => [index, tracker]),
-      }));
-    }
-    await Promise.all(results);
+    if (!hashes || hashes.length === 0) return;
+
+    // 一次 RPC 取回全部种子的 tracker（原实现按 hash 串行 N 次 torrent-get）
+    const data = await this.rpc('torrent-get', {
+      fields: ['id', 'hashString', 'trackerStats'],
+      ids: hashes,
+    });
+
+    const targets = (data.torrents || []).filter(t => t.hashString).map(t => {
+      const trackers = (t.trackerStats || [])
+        .map(x => x.announce || x.host)
+        .filter(Boolean);
+      const next = oldTracker
+        ? [...trackers.filter(x => x !== oldTracker), newTracker]
+        : [...trackers, newTracker];
+      return {
+        hash: t.hashString,
+        // trackerReplace 按索引替换，不同种子的 tracker 列表不同，必须逐种子设置
+        trackerReplace: [...new Set(next)].map((url, index) => [index, url]),
+      };
+    });
+
+    if (targets.length === 0) return;
+
+    // 用有限并发代替原实现「N 个写请求一次性全部并行」，避免压垮下载器
+    return mapWithConcurrency(targets, t => this.rpc('torrent-set', {
+      ids: [t.hash],
+      trackerReplace: t.trackerReplace,
+    }), 8);
   }
   
   async getCategories() {
@@ -423,5 +443,10 @@ export default class TransmissionClient {
    
   async getSessionStats() {
     return await this.rpc('session-stats');
-  }  
+  }
+
+  /** 直连客户端的原生会话统计，不做字段映射、不经过项目缓存 */
+  async getRawStats() {
+    return this.rpc('session-stats');
+  }
 }

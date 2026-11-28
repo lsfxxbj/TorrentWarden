@@ -1,5 +1,6 @@
 import axios from 'axios';
 import FormData from 'form-data';
+import { mapWithConcurrency } from '../utils/concurrency.js';
 
 // qBittorrent 文件优先级数值：0=不下载, 1=普通, 2=高, 6=最高, 7=混合
 // UI 的 low/normal/high 统一映射到 1/2/6；读回时用同一张表反向映射，保证往返一致
@@ -314,6 +315,11 @@ export default class QBittorrentClient {
     };
   }
 
+  /** 直连客户端的原生传输统计，不做字段映射、不经过项目缓存 */
+  async getRawStats() {
+    return this.request('get', '/api/v2/transfer/info');
+  }
+
   async test() {
     await this.login();
     await this.request('get', '/api/v2/app/version');
@@ -349,22 +355,37 @@ export default class QBittorrentClient {
   }
 
   async replaceTrackers(hashes, oldTracker, newTracker) {
-    // hashes 已由调用方按实例筛选，无需再拉全量种子做二次过滤
-    for (const hash of hashes) {
-      const trackers = await this.getTrackers(hash);
-      const urls = trackers.map(t => t.url);
-      if (oldTracker && !urls.includes(oldTracker)) continue;
-      if (oldTracker) {
-        const removeData = new URLSearchParams();
-        removeData.append('hash', hash);
-        removeData.append('urls', oldTracker);
-        await this.request('post', '/api/v2/torrents/removeTrackers', removeData);
-      }
+    if (!hashes || hashes.length === 0) return;
+
+    if (!oldTracker) {
+      // 无过滤条件：一次批量追加，连 tracker 查询都省掉（原实现会白查 N 次）
       const addData = new URLSearchParams();
-      addData.append('hash', hash);
+      addData.append('hashes', hashes.join('|'));
       addData.append('urls', newTracker);
-      await this.request('post', '/api/v2/torrents/addTrackers', addData);
+      return this.request('post', '/api/v2/torrents/addTrackers', addData);
     }
+
+    // qB 的 trackers 接口只接受单个 hash，无法一次查全；改为有限并发，
+    // 替代原实现 3N 次串行 HTTP（N 次查询 + 2N 次写逐个等待）。
+    const matched = await mapWithConcurrency(hashes, async hash => {
+      const trackers = await this.getTrackers(hash);
+      return trackers.some(t => t.url === oldTracker) ? hash : null;
+    }, 12);
+
+    const targetHashes = matched.filter(Boolean);
+    if (targetHashes.length === 0) return;
+
+    // removeTrackers / addTrackers 均支持 hashes 批量参数，两次请求即可覆盖全部命中种子
+    const joined = targetHashes.join('|');
+    const removeData = new URLSearchParams();
+    removeData.append('hashes', joined);
+    removeData.append('urls', oldTracker);
+    await this.request('post', '/api/v2/torrents/removeTrackers', removeData);
+
+    const addData = new URLSearchParams();
+    addData.append('hashes', joined);
+    addData.append('urls', newTracker);
+    return this.request('post', '/api/v2/torrents/addTrackers', addData);
   }
 
   async getCategories() {

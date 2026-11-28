@@ -16,5 +16,1917 @@
     "owned": true,
     "sortOrder": 1,
     "createdAt": "2026-08-30 17:02:27"
+  },
+  {
+    "id": "64d79deb-9636-4983-a841-6e6d5b4714bc",
+    "name": "totheglory",
+    "nickname": "",
+    "iconUrl": "totheglory.ico",
+    "domains": [
+      "https://totheglory.im"
+    ],
+    "trackers": [
+      "https://tracker.totheglory.im"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 3,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "7c501ef2-cc3f-4d9c-908d-66d9103f9693",
+    "name": "playlet",
+    "nickname": "",
+    "iconUrl": "playlet.ico",
+    "domains": [
+      "https://playlet.cc"
+    ],
+    "trackers": [
+      "https://playlet.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 4,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "32ce8b9b-2610-4bed-b5ec-d4198c18d40a",
+    "name": "hhanclub",
+    "nickname": "",
+    "iconUrl": "hhanclub.ico",
+    "domains": [
+      "https://hhanclub.net"
+    ],
+    "trackers": [
+      "https://tracker.hhanclub.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 5,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "076700bd-c305-45cf-88fe-311dd7c75b2c",
+    "name": "m-team",
+    "nickname": "",
+    "iconUrl": "m_team.ico",
+    "domains": [
+      "https://m-team.cc"
+    ],
+    "trackers": [
+      "https://tracker.m-team.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 6,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "c28e3a67-1fd6-40dc-98cd-6bb8bd21eb70",
+    "name": "kamept",
+    "nickname": "",
+    "iconUrl": "kamept.ico",
+    "domains": [
+      "https://kamept.com",
+      "https://kame.gay"
+    ],
+    "trackers": [
+      "https://kamept.com",
+      "https://tracker.kame.gay"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 7,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "0732449e-64c0-4fb9-82fe-c654e75cbe8d",
+    "name": "et8",
+    "nickname": "",
+    "iconUrl": "et8.ico",
+    "domains": [
+      "https://et8.org"
+    ],
+    "trackers": [
+      "https://t.et8.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 8,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "79cf7ce8-e227-474c-a911-2e8eb941bf29",
+    "name": "luckpt",
+    "nickname": "",
+    "iconUrl": "luckpt.ico",
+    "domains": [
+      "https://luckpt.de"
+    ],
+    "trackers": [
+      "https://tracker.luckpt.de"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 9,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "ef6b5c52-fc04-4fab-8774-8980bc74b823",
+    "name": "htpt",
+    "nickname": "",
+    "iconUrl": "htpt.ico",
+    "domains": [
+      "https://htpt.cc"
+    ],
+    "trackers": [
+      "https://www.htpt.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 11,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "9851272e-2f02-4a16-b823-4207f8cfb76f",
+    "name": "52pt",
+    "nickname": "",
+    "iconUrl": "52pt.ico",
+    "domains": [
+      "https://52pt.site"
+    ],
+    "trackers": [
+      "https://52pt.site"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 12,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "5ecc4b84-95aa-4058-8225-1c5d8d9c52c1",
+    "name": "pandapt",
+    "nickname": "",
+    "iconUrl": "pandapt.ico",
+    "domains": [
+      "https://pandapt.net"
+    ],
+    "trackers": [
+      "https://tracker.pandapt.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 13,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "703ebb5c-a14e-4bed-9fdd-2f61d27cb91e",
+    "name": "13city",
+    "nickname": "",
+    "iconUrl": "13city.ico",
+    "domains": [
+      "https://13city.org"
+    ],
+    "trackers": [
+      "https://tracker.13city.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 14,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "95e20091-559a-4264-9c9e-35ffb0a62377",
+    "name": "nicept",
+    "nickname": "",
+    "iconUrl": "nicept.ico",
+    "domains": [
+      "https://nicept.net"
+    ],
+    "trackers": [
+      "https://www.nicept.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 15,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "5d159c34-86af-4b68-ab15-79e2b551c317",
+    "name": "si-qi",
+    "nickname": "",
+    "iconUrl": "si_qi.ico",
+    "domains": [
+      "https://si-qi.xyz"
+    ],
+    "trackers": [
+      "https://si-qi.xyz"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 16,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "74693a4b-cc9c-4b01-b17b-d219c6528caa",
+    "name": "daydream",
+    "nickname": "",
+    "iconUrl": "daydream.ico",
+    "domains": [
+      "https://u2.dmhy.org/"
+    ],
+    "trackers": [
+      "https://daydream.dmhy.best"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 17,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "f0cf791c-1a40-4eaf-9565-7088893346e1",
+    "name": "hdkyl",
+    "nickname": "",
+    "iconUrl": "hdkyl.png",
+    "domains": [
+      "https://www.hdkyl.in"
+    ],
+    "trackers": [
+      "https://tracker.hdkyl.in"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 18,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "038cb1dd-28ab-48ed-98d2-9e2b88e1eeb1",
+    "name": "pterclub",
+    "nickname": "",
+    "iconUrl": "pterclub.ico",
+    "domains": [
+      "https://pterclub.net"
+    ],
+    "trackers": [
+      "https://tracker.pterclub.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 19,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "c4dfc7d7-ff45-4b76-8292-5a9f6899fe40",
+    "name": "hdfans",
+    "nickname": "",
+    "iconUrl": "hdfans.ico",
+    "domains": [
+      "https://hdfans.org"
+    ],
+    "trackers": [
+      "https://hdfans.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 20,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "6975c264-44ec-456e-97e6-47eab64e8b5e",
+    "name": "qingwapt",
+    "nickname": "",
+    "iconUrl": "qingwapt.ico",
+    "domains": [
+      "https://qingwapt.com"
+    ],
+    "trackers": [
+      "https://tracker.qingwapt.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 21,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "301bc704-7a6e-4420-86f8-b6a671895032",
+    "name": "hdvideo",
+    "nickname": "",
+    "iconUrl": "hdvideo.ico",
+    "domains": [
+      "https://hdvideo.top"
+    ],
+    "trackers": [
+      "https://hdvideo.top"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 22,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "dd0fd920-8303-4ffc-8a91-14eb904067e4",
+    "name": "okpt",
+    "nickname": "",
+    "iconUrl": "okpt.ico",
+    "domains": [
+      "https://okpt.net"
+    ],
+    "trackers": [
+      "https://www.okpt.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 23,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "101a7d63-ccca-4de6-9d84-9b1409402646",
+    "name": "gamegamept",
+    "nickname": "",
+    "iconUrl": "gamegamept.ico",
+    "domains": [
+      "https://gamegamept.com"
+    ],
+    "trackers": [
+      "https://www.gamegamept.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 24,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "c1540d2a-f101-49a3-8efd-bc9fdb5e092b",
+    "name": "hxpt",
+    "nickname": "",
+    "iconUrl": "hxpt.ico",
+    "domains": [
+      "https://hxpt.org"
+    ],
+    "trackers": [
+      "https://www.hxpt.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 25,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "f85acead-eaea-4be8-898a-a0aa535a5982",
+    "name": "x-anime",
+    "nickname": "",
+    "iconUrl": "x-anime.ico",
+    "domains": [
+      "https://mua.xloli.cc/"
+    ],
+    "trackers": [
+      "https://a.x-anime.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 26,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "7b30ca77-3537-4a53-88e1-2d4848bc5b95",
+    "name": "upxin",
+    "nickname": "",
+    "iconUrl": "upxin.ico",
+    "domains": [
+      "https://upxin.net"
+    ],
+    "trackers": [
+      "https://pt.upxin.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 27,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "1aaf4ef5-aeba-4935-a63b-7019f656acbf",
+    "name": "open",
+    "nickname": "",
+    "iconUrl": "open.ico",
+    "domains": [
+      "https://open.cd"
+    ],
+    "trackers": [
+      "https://tracker.open.cd"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 28,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "3cf4d65e-321c-409f-84fe-24a369d28673",
+    "name": "0ff",
+    "nickname": "",
+    "iconUrl": "0ff.ico",
+    "domains": [
+      "https://0ff.cc"
+    ],
+    "trackers": [
+      "https://tracker.0ff.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 29,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "6e73040b-d90a-4379-afb1-cc125c23a2d3",
+    "name": "hdcity",
+    "nickname": "",
+    "iconUrl": "hdcity.ico",
+    "domains": [
+      "https://hdcity.leniter.org/"
+    ],
+    "trackers": [
+      "https://sync.leniter.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 30,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "dab271c6-9403-4608-a697-9682587c7e1c",
+    "name": "ourbits",
+    "nickname": "",
+    "iconUrl": "ourbits.ico",
+    "domains": [
+      "https://ourbits.club"
+    ],
+    "trackers": [
+      "https://ourbits.club"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 31,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "19d605b6-ecb6-493f-96cc-f53a702fbaec",
+    "name": "longpt",
+    "nickname": "",
+    "iconUrl": "longpt.ico",
+    "domains": [
+      "https://longpt.org"
+    ],
+    "trackers": [
+      "https://longpt.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 32,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "9dadde3c-4ee0-4df9-b2d1-43a8986fb193",
+    "name": "zmpt",
+    "nickname": "",
+    "iconUrl": "zmpt.ico",
+    "domains": [
+      "https://zmpt.cc"
+    ],
+    "trackers": [
+      "https://zmpt.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 33,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "0a3821c5-e6e0-4fea-9567-44c6b6db3e77",
+    "name": "zimiao",
+    "nickname": "",
+    "iconUrl": "zimiao.ico",
+    "domains": [
+      "https://zimiao.icu",
+      "https://azusa.wiki"
+    ],
+    "trackers": [
+      "https://zimiao.icu",
+      "https://tracker.azusa.wiki"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 34,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "30c89b9d-3806-4297-bfb7-b19da5f1df93",
+    "name": "springsunday",
+    "nickname": "",
+    "iconUrl": "springsunday.ico",
+    "domains": [
+      "https://springsunday.net"
+    ],
+    "trackers": [
+      "https://on.springsunday.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 35,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "1cfbbcd4-6175-4046-ba4f-e9fe56408dbf",
+    "name": "anime-no-index",
+    "nickname": "",
+    "iconUrl": "anime_no_index.ico",
+    "domains": [
+      "https://anime-no-index.com"
+    ],
+    "trackers": [
+      "https://anime-no-index.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 36,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "0617f445-c85b-48ac-aabc-62a1eec68aa3",
+    "name": "novahd",
+    "nickname": "",
+    "iconUrl": "novahd.ico",
+    "domains": [
+      "https://novahd.top"
+    ],
+    "trackers": [
+      "https://tracker.novahd.top"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 37,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "4637738a-d1b2-4542-aaa6-69dbc7cefe8e",
+    "name": "audiences",
+    "nickname": "",
+    "iconUrl": "audiences.ico",
+    "domains": [
+      "https://audiences.me"
+    ],
+    "trackers": [
+      "https://t.audiences.me"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 38,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "baa6007c-96cf-45eb-b4db-ceb50dbc84db",
+    "name": "hdarea",
+    "nickname": "",
+    "iconUrl": "hdarea.ico",
+    "domains": [
+      "https://hdarea.club"
+    ],
+    "trackers": [
+      "https://tracker.hdarea.club"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 39,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "2da94a0b-5343-4772-bfa4-cc1a8e9eba3c",
+    "name": "haidan",
+    "nickname": "",
+    "iconUrl": "haidan.ico",
+    "domains": [
+      "https://www.haidan.cc/"
+    ],
+    "trackers": [
+      "https://announce.haidan.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 40,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "75435531-dd90-46d9-b002-5acaec3f29e8",
+    "name": "ptzone",
+    "nickname": "",
+    "iconUrl": "ptzone.ico",
+    "domains": [
+      "https://ptzone.xyz"
+    ],
+    "trackers": [
+      "https://ptzone.xyz"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 41,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "877e1f63-03d1-4641-a13a-4a5d1cb03c76",
+    "name": "hitpt",
+    "nickname": "",
+    "iconUrl": "hitpt.ico",
+    "domains": [
+      "https://hitpt.com"
+    ],
+    "trackers": [
+      "https://tracker.hitpt.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 42,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "1c2f9b69-e605-4175-9114-4de5a9a30b17",
+    "name": "agsvpt",
+    "nickname": "",
+    "iconUrl": "agsvpt.ico",
+    "domains": [
+      "https://agsvpt.cn"
+    ],
+    "trackers": [
+      "https://tracker.agsvpt.cn"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 43,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "c994138c-2ce9-4f8d-bd28-63110be73376",
+    "name": "jpopsuki",
+    "nickname": "",
+    "iconUrl": "jpopsuki.ico",
+    "domains": [
+      "https://jpopsuki.eu"
+    ],
+    "trackers": [
+      "https://jpopsuki.eu"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 44,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "c8cc072c-9e91-45bc-a9ce-ad1e410549ca",
+    "name": "reelflix",
+    "nickname": "",
+    "iconUrl": "reelflix.ico",
+    "domains": [
+      "https://reelflix.cc"
+    ],
+    "trackers": [
+      "https://reelflix.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 45,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "e4807c46-5aea-41dc-a628-895cb9ed9f3a",
+    "name": "seedpool",
+    "nickname": "",
+    "iconUrl": "seedpool.ico",
+    "domains": [
+      "https://seedpool.org"
+    ],
+    "trackers": [
+      "https://seedpool.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 46,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "198d60c5-79fd-4850-9139-93a0e9843c45",
+    "name": "musopia",
+    "nickname": "",
+    "iconUrl": "musopia.ico",
+    "domains": [
+      "https://musopia.vip"
+    ],
+    "trackers": [
+      "https://www.musopia.vip"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 47,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "523c313e-20c0-48fb-a93b-d37020622162",
+    "name": "hdsky",
+    "nickname": "",
+    "iconUrl": "hdsky.ico",
+    "domains": [
+      "https://hdsky.me"
+    ],
+    "trackers": [
+      "https://tracker.hdsky.me"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 48,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "034700f0-ee35-452f-88dd-424a33b01c77",
+    "name": "ubits",
+    "nickname": "",
+    "iconUrl": "ubits.ico",
+    "domains": [
+      "https://ubits.club"
+    ],
+    "trackers": [
+      "https://t.ubits.club"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 49,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "3df82299-7e37-45b8-b50d-2f2641fc6426",
+    "name": "soulvoice",
+    "nickname": "",
+    "iconUrl": "soulvoice.ico",
+    "domains": [
+      "https://soulvoice.club"
+    ],
+    "trackers": [
+      "https://pt.soulvoice.club"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 50,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "2b4a2afc-68a8-42f5-b4b3-a8ac1c6b3251",
+    "name": "dubhe",
+    "nickname": "",
+    "iconUrl": "dubhe.ico",
+    "domains": [
+      "https://dubhe.site"
+    ],
+    "trackers": [
+      "https://dubhe.site"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 51,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "ec9d6531-2846-438e-9775-3738f634c062",
+    "name": "btschool",
+    "nickname": "",
+    "iconUrl": "btschool.ico",
+    "domains": [
+      "https://btschool.club"
+    ],
+    "trackers": [
+      "https://pt.btschool.club"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 52,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "8f3c5ac6-ff5c-4437-9171-26ce84532c27",
+    "name": "bilibili",
+    "nickname": "",
+    "iconUrl": "bilibili.ico",
+    "domains": [
+      "https://bilibili.download"
+    ],
+    "trackers": [
+      "https://bilibili.download"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 53,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "e23eb09a-c481-43c2-807b-723ed023196f",
+    "name": "discfan",
+    "nickname": "",
+    "iconUrl": "discfan.ico",
+    "domains": [
+      "https://discfan.net"
+    ],
+    "trackers": [
+      "https://discfan.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 54,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "e2da0a8f-ed09-4e4c-91ce-738b12a76d1d",
+    "name": "hdts-announce",
+    "nickname": "",
+    "iconUrl": "hdts-announce.ico",
+    "domains": [
+      "https://hd-torrents.org/"
+    ],
+    "trackers": [
+      "https://hdts-announce.ru"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 55,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "52cb6b33-1101-4c46-b847-d94f11b4507e",
+    "name": "hdclone",
+    "nickname": "",
+    "iconUrl": "hdclone.ico",
+    "domains": [
+      "https://hdclone.top"
+    ],
+    "trackers": [
+      "https://tracker.hdclone.top"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 56,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "c087e9ed-9583-42ef-972b-9897a8c5c67e",
+    "name": "njtupt",
+    "nickname": "",
+    "iconUrl": "njtupt.ico",
+    "domains": [
+      "https://njtupt.top"
+    ],
+    "trackers": [
+      "https://njtupt.top"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 57,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "dc9c54e3-e916-4f64-a450-9b65ccc9f674",
+    "name": "tu88",
+    "nickname": "",
+    "iconUrl": "tu88.ico",
+    "domains": [
+      "https://tu88.men"
+    ],
+    "trackers": [
+      "https://t.tu88.men"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 58,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "91f3e267-5a3d-4c21-a49a-ce880f5bdfb0",
+    "name": "cspt",
+    "nickname": "",
+    "iconUrl": "cspt.ico",
+    "domains": [
+      "https://cspt.top"
+    ],
+    "trackers": [
+      "https://cspt.top"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 59,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "7d17056c-6424-4e8a-947d-cbdf9fccb4d5",
+    "name": "carpt",
+    "nickname": "",
+    "iconUrl": "carpt.ico",
+    "domains": [
+      "https://carpt.net"
+    ],
+    "trackers": [
+      "https://tracker.carpt.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 60,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "af73283a-9074-40ed-920b-e62b38531211",
+    "name": "ptfans",
+    "nickname": "",
+    "iconUrl": "ptfans.ico",
+    "domains": [
+      "https://ptfans.cc"
+    ],
+    "trackers": [
+      "https://ptfans.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 61,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "6620f385-4956-4516-b1dc-d3a3212fbdff",
+    "name": "hdhome",
+    "nickname": "",
+    "iconUrl": "hdhome.ico",
+    "domains": [
+      "https://hdhome.org"
+    ],
+    "trackers": [
+      "https://t.hdhome.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 62,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "470f0857-57a7-4e07-aeac-8f89f02bfea7",
+    "name": "lemonhd",
+    "nickname": "",
+    "iconUrl": "lemonhd.ico",
+    "domains": [
+      "https://lemonhd.net"
+    ],
+    "trackers": [
+      "https://tracker.lemonhd.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 63,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "c4a22ae0-b384-4a4e-a0be-9907a8ca6333",
+    "name": "eastgame",
+    "nickname": "",
+    "iconUrl": "eastgame.ico",
+    "domains": [
+      "https://eastgame.org"
+    ],
+    "trackers": [
+      "https://pt.eastgame.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 64,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "6748b3ba-eb80-4461-94a4-17f5e3b67272",
+    "name": "pthome",
+    "nickname": "",
+    "iconUrl": "pthome.ico",
+    "domains": [
+      "https://pthome.org"
+    ],
+    "trackers": [
+      "https://t.pthome.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 65,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "0e3d5ddb-24ed-4d69-a8cc-62f532773816",
+    "name": "pttime",
+    "nickname": "",
+    "iconUrl": "pttime.ico",
+    "domains": [
+      "https://pttime.org"
+    ],
+    "trackers": [
+      "https://www.pttime.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 66,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "56430308-20ba-482c-a46e-765903b83891",
+    "name": "hdtime",
+    "nickname": "",
+    "iconUrl": "hdtime.ico",
+    "domains": [
+      "https://hdtime.org"
+    ],
+    "trackers": [
+      "https://tracker.hdtime.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 67,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "4ee4ab92-0322-45b3-bf27-79f0135a95b4",
+    "name": "dstudio",
+    "nickname": "",
+    "iconUrl": "dstudio.ico",
+    "domains": [
+      "https://dstudio.me"
+    ],
+    "trackers": [
+      "https://dstudio.me"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 68,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "9cbbfef5-c020-4587-88ae-9fc4da72aa12",
+    "name": "ptchdbits",
+    "nickname": "",
+    "iconUrl": "ptchdbits.ico",
+    "domains": [
+      "https://ptchdbits.co"
+    ],
+    "trackers": [
+      "https://tracker.ptchdbits.co"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 69,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "5a35bbde-af24-4709-bdcc-974116a54a20",
+    "name": "muxuege",
+    "nickname": "",
+    "iconUrl": "muxuege.ico",
+    "domains": [
+      "https://muxuege.org"
+    ],
+    "trackers": [
+      "https://pt.muxuege.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 70,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "d138f23b-7318-473c-86c6-62d93edd4740",
+    "name": "rousi",
+    "nickname": "",
+    "iconUrl": "rousi.ico",
+    "domains": [
+      "https://rousi.pro"
+    ],
+    "trackers": [
+      "https://rousi.pro"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 71,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "28464a78-be18-4edc-ad5c-ecfdf01c2b09",
+    "name": "52dic",
+    "nickname": "",
+    "iconUrl": "52dic.ico",
+    "domains": [
+      "https://52dic.vip"
+    ],
+    "trackers": [
+      "https://tracker.52dic.vip"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 72,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "d58cc9f0-7b3d-48a0-a0aa-8acefd1cefe3",
+    "name": "sbpt",
+    "nickname": "",
+    "iconUrl": "sbpt.ico",
+    "domains": [
+      "https://sbpt.link"
+    ],
+    "trackers": [
+      "https://sbpt.link"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 73,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "a98c2205-b015-4589-a87e-e070056bcb0e",
+    "name": "shareisland",
+    "nickname": "",
+    "iconUrl": "shareisland.ico",
+    "domains": [
+      "https://shareisland.org"
+    ],
+    "trackers": [
+      "https://shareisland.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 74,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "2bf43e5a-55cf-421f-a746-c10d8062b56e",
+    "name": "kufei",
+    "nickname": "",
+    "iconUrl": "kufei.ico",
+    "domains": [
+      "https://kufei.org"
+    ],
+    "trackers": [
+      "https://kufei.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 75,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "851e4528-1b6f-4a30-b616-3580ad08937c",
+    "name": "kufirc",
+    "nickname": "",
+    "iconUrl": "kufirc.ico",
+    "domains": [
+      "https://kufirc.com"
+    ],
+    "trackers": [
+      "https://kufirc.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 76,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "f3ac80a0-49c7-4fae-9505-362bfddd8881",
+    "name": "xingtan",
+    "nickname": "",
+    "iconUrl": "xingtan.ico",
+    "domains": [
+      "https://xingtan.one"
+    ],
+    "trackers": [
+      "https://xingtan.one"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 77,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "eb5bd20d-f959-4d09-976f-f54114196671",
+    "name": "oshen",
+    "nickname": "",
+    "iconUrl": "oshen.ico",
+    "domains": [
+      "https://oshen.win"
+    ],
+    "trackers": [
+      "https://www.oshen.win"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 78,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "01e2dfe5-658c-4dc3-9c32-ece55798db90",
+    "name": "sunnytk",
+    "nickname": "",
+    "iconUrl": "sunnytk.png",
+    "domains": [
+      "https://sunnypt.top/"
+    ],
+    "trackers": [
+      "https://sunnytk.top"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 79,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "baa089aa-daa8-4f07-bfd6-fb64b90cb218",
+    "name": "darkpeers",
+    "nickname": "",
+    "iconUrl": "darkpeers.ico",
+    "domains": [
+      "https://darkpeers.org"
+    ],
+    "trackers": [
+      "https://darkpeers.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 80,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "719d09ef-a364-491a-8ea4-dc6ba462e541",
+    "name": "yemapt",
+    "nickname": "",
+    "iconUrl": "yemapt.png",
+    "domains": [
+      "https://www.yemapt.org/"
+    ],
+    "trackers": [
+      "https://tracker.yemapt.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 81,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "694dc633-8f9c-4d8f-921d-1ce08e80835b",
+    "name": "hdbao",
+    "nickname": "",
+    "iconUrl": "hdbao.ico",
+    "domains": [
+      "https://hdbao.cc"
+    ],
+    "trackers": [
+      "https://tracker.hdbao.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 82,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "a74d11d1-4788-4ad1-a1ed-1c0c0978ae3c",
+    "name": "tokyo-manga",
+    "nickname": "",
+    "iconUrl": "tokyo_manga.ico",
+    "domains": [
+      "https://tokyo-manga.top"
+    ],
+    "trackers": [
+      "https://tracker.tokyo-manga.top"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 83,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "fb1c98fc-67d1-492a-9f31-5a1e8221ab27",
+    "name": "tey",
+    "nickname": "",
+    "iconUrl": "tey.ico",
+    "domains": [
+      "https://tey.cc"
+    ],
+    "trackers": [
+      "https://tracker.tey.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 84,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "26457297-1ff8-4b40-a541-b7e56d3296df",
+    "name": "wintersakura",
+    "nickname": "",
+    "iconUrl": "wintersakura.ico",
+    "domains": [
+      "https://wintersakura.net"
+    ],
+    "trackers": [
+      "https://tracker.wintersakura.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 85,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "7233213b-2ec9-423d-82fb-b60619d0f52b",
+    "name": "myaltbox",
+    "nickname": "",
+    "iconUrl": "myaltbox.ico",
+    "domains": [
+      "https://myaltbox.com"
+    ],
+    "trackers": [
+      "https://t.myaltbox.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 86,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "72454f22-8cbc-4833-95e9-6a132a03d6a1",
+    "name": "greatposterwall",
+    "nickname": "",
+    "iconUrl": "greatposterwall.ico",
+    "domains": [
+      "https://greatposterwall.com"
+    ],
+    "trackers": [
+      "https://tracker.greatposterwall.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 87,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "68c015a0-1b35-4899-b128-dbfd6565ae37",
+    "name": "keepfrds",
+    "nickname": "",
+    "iconUrl": "keepfrds.ico",
+    "domains": [
+      "https://pt.keepfrds.com/"
+    ],
+    "trackers": [
+      "https://tracker.keepfrds.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 88,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "64db6b56-8eff-4d51-b62f-d3b020b34b21",
+    "name": "aling",
+    "nickname": "",
+    "iconUrl": "aling.ico",
+    "domains": [
+      "https://aling.de"
+    ],
+    "trackers": [
+      "https://pt.aling.de"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 89,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "1c972c8f-4efd-4abf-bf3a-d1b007f59c7e",
+    "name": "ptskit",
+    "nickname": "",
+    "iconUrl": "ptskit.ico",
+    "domains": [
+      "https://ptskit.org"
+    ],
+    "trackers": [
+      "https://tracker.ptskit.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 90,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "d8d707cb-c37e-4226-a14b-50f2c057b565",
+    "name": "baozi",
+    "nickname": "",
+    "iconUrl": "baozi.ico",
+    "domains": [
+      "https://p.t-baozi.cc/"
+    ],
+    "trackers": [
+      "https://tracker.t-baozi.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 91,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "6da7618a-9e17-4a07-9baf-caf38cb506eb",
+    "name": "ptcafe",
+    "nickname": "",
+    "iconUrl": "ptcafe.ico",
+    "domains": [
+      "https://ptcafe.club"
+    ],
+    "trackers": [
+      "https://tracker.ptcafe.club"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 92,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "bacb0a3c-e51d-4888-9bd8-66e201d77afa",
+    "name": "xingyungept",
+    "nickname": "",
+    "iconUrl": "xingyungept.ico",
+    "domains": [
+      "https://pt.xingyungept.org/"
+    ],
+    "trackers": [
+      "https://tracker.xingyungept.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 93,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "1723f79a-aed7-4ae4-8001-bd040f6a002b",
+    "name": "vclib",
+    "nickname": "",
+    "iconUrl": "vclib.ico",
+    "domains": [
+      "https://vclib.online"
+    ],
+    "trackers": [
+      "https://pt.vclib.online"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 94,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "e491c5f6-5365-4c70-9e41-76cdff1a8436",
+    "name": "xingwan",
+    "nickname": "",
+    "iconUrl": "xingwan.ico",
+    "domains": [
+      "https://xingwan.cc"
+    ],
+    "trackers": [
+      "https://xingwan.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 95,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "dfc16620-83cb-46e2-89cd-1de61a94cc7b",
+    "name": "1ptba",
+    "nickname": "",
+    "iconUrl": "1ptba.ico",
+    "domains": [
+      "https://1ptba.com"
+    ],
+    "trackers": [
+      "https://1ptba.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 96,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "5dc7acfb-754a-4fa7-8570-38261a04dab5",
+    "name": "zhuque",
+    "nickname": "",
+    "iconUrl": "zhuque.png",
+    "domains": [
+      "https://zhuque.in"
+    ],
+    "trackers": [
+      "https://tracker.zhuque.in"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 97,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "532af867-c4aa-4c22-9fca-e88948713fbd",
+    "name": "cyanbug",
+    "nickname": "",
+    "iconUrl": "cyanbug.ico",
+    "domains": [
+      "https://cyanbug.net"
+    ],
+    "trackers": [
+      "https://tracker.cyanbug.net"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 98,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "e5f8941e-30be-49c3-b1ed-9ce24eb6ee14",
+    "name": "ptl",
+    "nickname": "",
+    "iconUrl": "ptl.ico",
+    "domains": [
+      "https://ptl.gs"
+    ],
+    "trackers": [
+      "https://ptl.gs"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 99,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "e8248044-8618-4817-a4c2-107b7529fcce",
+    "name": "cc",
+    "nickname": "",
+    "iconUrl": "cc.ico",
+    "domains": [
+      "https://cc.mypt.cc"
+    ],
+    "trackers": [
+      "https://cc.mypt.cc"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 100,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "304ef97a-bece-4fde-8952-035c51ec261b",
+    "name": "duckboobee",
+    "nickname": "",
+    "iconUrl": "duckboobee.ico",
+    "domains": [
+      "https://duckboobee.org"
+    ],
+    "trackers": [
+      "https://duckboobee.org"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 101,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "ed35db09-dad4-4ab3-92e7-5b5e7c33c1c4",
+    "name": "lajidui",
+    "nickname": "",
+    "iconUrl": "lajidui.ico",
+    "domains": [
+      "https://lajidui.top"
+    ],
+    "trackers": [
+      "https://pt.lajidui.top"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 102,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "48288c1a-5ac8-443e-90e3-0542a309683b",
+    "name": "cangbao",
+    "nickname": "",
+    "iconUrl": "cangbao.ico",
+    "domains": [
+      "https://cangbao.ge"
+    ],
+    "trackers": [
+      "https://cangbao.ge"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 103,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "e5788d9f-b4d8-4780-b22f-0801d40abe19",
+    "name": "dragonhd",
+    "nickname": "",
+    "iconUrl": "dragonhd.ico",
+    "domains": [
+      "https://dragonhd.xyz"
+    ],
+    "trackers": [
+      "https://www.dragonhd.xyz"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 104,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "6fc1e75a-3ded-47e2-9b1d-11c4624aa3e6",
+    "name": "crabpt",
+    "nickname": "",
+    "iconUrl": "crabpt.ico",
+    "domains": [
+      "https://crabpt.vip"
+    ],
+    "trackers": [
+      "https://crabpt.vip"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 105,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "6264545e-50a9-497e-be1b-e59e97dc235b",
+    "name": "sewerpt",
+    "nickname": "",
+    "iconUrl": "sewerpt.ico",
+    "domains": [
+      "https://sewerpt.com"
+    ],
+    "trackers": [
+      "https://sewerpt.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 106,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "19c8412e-20e6-4d70-9b14-081713ca2252",
+    "name": "uhddolby",
+    "nickname": "",
+    "iconUrl": "uhddolby.ico",
+    "domains": [
+      "https://uhddolby.com"
+    ],
+    "trackers": [
+      "https://www.uhddolby.com"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 107,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "391133e9-0287-41fe-bde7-c042d762a868",
+    "name": "ptsbao",
+    "nickname": "",
+    "iconUrl": "ptsbao.ico",
+    "domains": [
+      "https://ptsbao.club"
+    ],
+    "trackers": [
+      "https://ptsbao.club"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 108,
+    "createdAt": "2026-11-28 17:52:59"
+  },
+  {
+    "id": "6bfa96f9-9288-4cbb-9a1e-9953a4151002",
+    "name": "piggo",
+    "nickname": "",
+    "iconUrl": "piggo.ico",
+    "domains": [
+      "https://piggo.me"
+    ],
+    "trackers": [
+      "https://tracker.piggo.me"
+    ],
+    "openDate": "",
+    "closeDate": "",
+    "online": true,
+    "owned": false,
+    "sortOrder": 109,
+    "createdAt": "2026-11-28 17:52:59"
   }
 ]

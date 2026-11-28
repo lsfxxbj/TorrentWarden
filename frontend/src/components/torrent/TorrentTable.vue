@@ -1,21 +1,5 @@
 <template>
   <div class="torrent-table-wrapper">
-    <el-alert
-      v-if="torrentsStore.connectionError"
-      :title="`连接失败：${torrentsStore.connectionError}`"
-      type="error"
-      show-icon
-      :closable="true"
-      @close="torrentsStore.clearConnectionError"
-      class="connection-error-alert"
-    >
-      <template #default>
-        <el-button size="small" type="primary" @click="handleRetryConnection">
-          重试
-        </el-button>
-      </template>
-    </el-alert>
-
     <div v-if="torrentsStore.refreshing" class="refresh-indicator">
       <el-icon class="is-loading"><Loading /></el-icon>
       <span>正在更新数据...</span>
@@ -390,13 +374,6 @@ watch(() => instancesStore.currentId, () => {
   torrentsStore.clearSelectedKeys();
 });
 
-async function handleRetryConnection() {
-  const instStore = useInstancesStore();
-  const currentId = instStore.currentId;
-  if (!currentId) return;
-  await torrentsStore.fetchTorrents(currentId, true, false);
-}
-
 function copyHash(row) {
   copyText(row.hash, '哈希');
 }
@@ -412,9 +389,6 @@ function copyMagnet(row) {
   flex-direction: column;
   height: 100%;
   position: relative;
-}
-.connection-error-alert {
-  margin-bottom: 8px;
 }
 .refresh-indicator {
   position: absolute;

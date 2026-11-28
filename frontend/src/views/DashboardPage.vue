@@ -3,6 +3,10 @@
     <div class="dashboard-header">
       <h2 class="dashboard-title">仪表盘</h2>
       <div class="dashboard-info">
+        <el-radio-group v-model="dataMode" size="small" @change="handleModeChange">
+          <el-radio-button label="cache">缓存</el-radio-button>
+          <el-radio-button label="live">实时</el-radio-button>
+        </el-radio-group>
         <span class="last-update">最后更新：{{ lastUpdateText }}</span>
       </div>
     </div>
@@ -31,9 +35,11 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ElMessage } from 'element-plus';
 import { echarts } from '../utils/echarts';
 import { useInstancesStore } from '../stores/instances';
 import { useTorrentsStore } from '../stores/torrents';
+import { getInstanceStats } from '../api/torrents';
 import { formatSize, formatSpeed, formatDate } from '../utils/format';
 
 const instancesStore = useInstancesStore();
@@ -51,6 +57,8 @@ let disposed = false;
 const MAX_HISTORY_POINTS = 30;
 const speedHistory = [];
 const lastUpdateText = ref('');
+// cache: 走后端 10 秒聚合缓存；live: 逐实例直连客户端原生统计，不经过项目缓存
+const dataMode = ref('cache');
 
 // ==================== 图表初始化 ====================
 function initCharts() {
@@ -70,11 +78,39 @@ function handleResize() {
 }
 
 // ==================== 数据获取 ====================
+// 实时模式：逐实例直连 stats 接口，汇总成与 summary 相同的结构
+async function fetchLiveSummary() {
+  const enabled = instancesStore.instances.filter(i => i.enabled !== false);
+  const results = await Promise.all(enabled.map(async inst => {
+    try {
+      const raw = await getInstanceStats(inst.id);
+      // qB 返回 dl_info_speed 等原始字段，Transmission 返回语义字段
+      return {
+        id: inst.id,
+        name: inst.name,
+        downloadSpeed: raw.dl_info_speed ?? raw.downloadSpeed ?? 0,
+        uploadSpeed: raw.up_info_speed ?? raw.uploadSpeed ?? 0,
+        torrentCount: raw.nb_torrents ?? raw.torrentCount ?? 0,
+        raw,
+      };
+    } catch (e) {
+      console.warn(`获取实例 ${inst.name} 实时统计失败`, e);
+      return null;
+    }
+  }));
+  const instances = results.filter(Boolean);
+  if (enabled.length > 0 && instances.length < enabled.length) {
+    ElMessage.warning(`${enabled.length - instances.length} 个实例实时统计失败`);
+  }
+  return { instances, trackers: [], updateTime: Math.floor(Date.now() / 1000) };
+}
+
 async function refreshData() {
   try {
-    // 使用 store 中的聚合统计接口
-    // 请求失败时 store 会吞掉 rejection 并返回 undefined，这里兜底避免解构报错
-    const summary = (await torrentsStore.fetchSummary(true)) || {};
+    // cache 模式使用聚合缓存；live 模式逐实例直连，不读任何项目缓存
+    const summary = dataMode.value === 'live'
+      ? await fetchLiveSummary()
+      : ((await torrentsStore.fetchSummary(true)) || {});
     const now = new Date();
     const timeStr = now.toLocaleTimeString('zh-CN', { hour12: false });
 
@@ -93,13 +129,19 @@ async function refreshData() {
     // 只按当前实例生成 series：历史条目里已删除/已改名实例的旧 key 不再出现在图例中
     updateSpeedChart(currentInstances.map(inst => inst.name));
 
-    // 更新 Tracker 柱形图（使用 summary 中的 trackers）
+    // 更新 Tracker 柱形图（实时模式无 tracker 聚合数据，清空避免展示旧值）
     updateTrackerChart(summary.trackers || []);
 
     lastUpdateText.value = summary.updateTime ? formatDate(summary.updateTime) : timeStr;
   } catch (e) {
     console.warn('获取仪表盘数据失败', e);
   }
+}
+
+function handleModeChange() {
+  // 切换模式时清空历史，避免缓存/实时两种口径的数据混在同一条曲线上
+  speedHistory.length = 0;
+  refreshData();
 }
 
 // ==================== 折线图更新 ====================

@@ -1,9 +1,16 @@
+import fs from 'fs/promises';
 import torrentService from '../services/torrent.service.js';
 import asyncHandler from '../utils/asyncHandler.js';
 
 export const getInstanceTorrents = asyncHandler(async (req, res) => {
   const torrents = await torrentService.getTorrentsForInstance(req.params.id);
   res.json(torrents);
+});
+
+// 直连实例的原生统计（不经过项目缓存）
+export const getInstanceStats = asyncHandler(async (req, res) => {
+  const stats = await torrentService.getInstanceRawStats(req.params.id);
+  res.json(stats);
 });
 
 export const getAllTorrents = asyncHandler(async (req, res) => {
@@ -19,7 +26,19 @@ export const torrentAction = asyncHandler(async (req, res) => {
 
 export const addTorrent = asyncHandler(async (req, res) => {
   const { urls, savePath } = req.body;
-  const fileBuffer = req.file?.buffer;
+  let fileBuffer;
+  if (req.file?.path) {
+    try {
+      fileBuffer = await fs.readFile(req.file.path);
+      // bencode 字典以 'd' 开头；挡掉改了扩展名的任意文件
+      if (fileBuffer.length === 0 || fileBuffer[0] !== 0x64) {
+        throw Object.assign(new Error('种子文件内容格式不正确'), { status: 400 });
+      }
+    } finally {
+      // 无论后续处理是否成功，上传临时文件都要清理
+      await fs.unlink(req.file.path).catch(() => {});
+    }
+  }
   const result = await torrentService.addTorrent(req.params.id, { urls, fileBuffer, savePath });
   res.json(result);
 });

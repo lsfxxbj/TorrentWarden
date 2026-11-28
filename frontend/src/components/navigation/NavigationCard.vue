@@ -25,7 +25,8 @@
         </div>
         <span class="card-nickname">{{ item.nickname || '\u00A0' }}</span>
       </div>
-      <span class="status-dot" :class="item.online ? 'online' : 'offline'"></span>
+      <el-icon v-if="editMode" class="edit-hint" title="点击编辑"><EditPen /></el-icon>
+      <span v-else class="status-dot" :class="item.online ? 'online' : 'offline'"></span>
     </div>
 
     <!-- 日期行：开站日期（左） 关站日期（右） -->
@@ -52,24 +53,11 @@
 </template>
 
 <script setup>
-import { StarFilled } from '@element-plus/icons-vue';
+import { StarFilled, EditPen } from '@element-plus/icons-vue';
 import { formatSize } from '../../utils/format';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 
-// 仓库内置图标（构建期收集）；运行时新下载的图标由后端 /icons 提供
-const iconModules = import.meta.glob('../../assets/siteicons/*', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-});
-const iconMap = computed(() => {
-  const map = {};
-  for (const [path, url] of Object.entries(iconModules)) {
-    map[path.split('/').pop()] = url;
-  }
-  return map;
-});
-
+// 所有图标统一由后端 /icons 提供（backend/data/icons）
 // 加载失败的图标回退到首字母占位，避免显示破图
 const failedIcons = ref(new Set());
 
@@ -77,6 +65,10 @@ defineProps({
   item: {
     type: Object,
     required: true,
+  },
+  editMode: {
+    type: Boolean,
+    default: false,
   },
 });
 
@@ -94,7 +86,7 @@ function getIconUrl(iconUrl) {
   if (!iconUrl) return '';
   const fileName = fileNameOf(iconUrl);
   if (failedIcons.value.has(fileName)) return '';
-  return iconMap.value[fileName] || `/icons/${encodeURIComponent(fileName)}`;
+  return `/icons/${encodeURIComponent(fileName)}`;
 }
 
 function onIconError(iconUrl) {
@@ -195,6 +187,12 @@ function formatAverageDays(item) {
 
 .status-dot.online { background-color: #67c23a; }
 .status-dot.offline { background-color: #c0c4cc; }
+
+.edit-hint {
+  color: #e6a23c;
+  font-size: 16px;
+  flex-shrink: 0;
+}
 
 .card-dates {
   display: flex;

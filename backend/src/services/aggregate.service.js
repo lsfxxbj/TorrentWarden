@@ -255,6 +255,11 @@ export const aggregateService = {
     return { fullSync, torrents, removed, errors };
   },
 
+  // 供导航统计等模块复用同一份全量种子缓存，避免对下载器重复拉取
+  async getTorrentsWithCache(inst) {
+    return getFullTorrentsWithCache(inst);
+  },
+
   async getByHashes(items) {
     const instanceMap = new Map(instanceModel.getAll().map(i => [i.id, i]));
     const results = await Promise.all(items.map(async item => {
@@ -372,6 +377,9 @@ export const aggregateService = {
           crossSeedCache.timestamp = Date.now();
         })
         .catch(e => {
+          // 旧代次的失败不应给新代次种下退避窗口：失效后我们会立即重刷，
+          // 若这里无条件写入 lastFailedAt，新请求会被 5s 退避挡住而继续返回旧数据。
+          if (generation !== cacheGeneration) return;
           console.warn('刷新辅种缓存失败', e);
           crossSeedCache.lastFailedAt = Date.now();
         })
@@ -410,6 +418,14 @@ export const aggregateService = {
     fullTorrentsInflight.delete(instanceId);
     summaryCache.trackerTimestamp = 0;
     summaryCache.instancesTimestamp = 0;
+    // 辅种缓存也必须失效：否则实例更新/删除后，TTL 内仍会返回含已删除实例的旧数据。
+    // cacheGeneration++ 只会丢弃在途刷新的结果，不会触发新一轮刷新，因此这里显式重置。
+    crossSeedCache.timestamp = 0;
+    crossSeedCache.lastFailedAt = 0;
+    // 在途刷新的代次已失效，其结果会被 .then 丢弃；同时释放标志位，让下一次请求
+    // 立即启动新一轮刷新。旧刷新的 .finally 因 Promise 身份不再匹配，不会误清新标志。
+    crossSeedCache.refreshing = false;
+    crossSeedCache.refreshPromise = null;
   },
 
   invalidateAllCache() {

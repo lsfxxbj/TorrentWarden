@@ -23,6 +23,7 @@ import {
 } from '../utils/torrent-helpers';
 
 const ACTION_BATCH_SIZE = 100;
+const ACTION_CONCURRENCY = 4;
 
 export const useTorrentsStore = defineStore('torrents', {
   state: () => ({
@@ -41,7 +42,6 @@ export const useTorrentsStore = defineStore('torrents', {
     refreshing: false,
     actionLoading: false,
     actionProgress: { current: 0, total: 0 },
-    connectionError: null,
     _pendingRequests: new Map(),
     cache: {},
     fullSyncTimestamps: {},
@@ -192,11 +192,19 @@ export const useTorrentsStore = defineStore('torrents', {
         this.currentViewKey = instanceId;
         const cached = this.cache[cacheKey];
         const isCacheFresh = cached && (now - cached.timestamp < cacheTtl);
-        if (!force && isCacheFresh) {
+        // 切换视图时先摆正列表归属，避免请求失败后残留上一个实例的种子
+        if (cached) {
+          // 有该实例自己的缓存（新鲜或过期）就先展示，过期则强制刷新
           this.list = cached.data;
           this._adjustPage();
           this._syncSelected();
+          if (!isCacheFresh) force = true;
         } else {
+          // 完全无缓存：立即清空，防止离线实例拉取失败时串台显示旧数据
+          this.list = [];
+          this.selectedTorrent = null;
+          this.selectedKeys = [];
+          this.currentPage = 1;
           force = true;
         }
       }
@@ -258,7 +266,6 @@ export const useTorrentsStore = defineStore('torrents', {
 
         this.list = newList.map(t => markRaw(t));
         this.cache[instanceId] = { data: this.list, timestamp: Date.now() };
-        this.connectionError = null;
         this.currentViewKey = instanceId;
         // 仅在真正拿到数据后记录全量时间：失败时下次刷新仍会重试
         this.fullSyncTimestamps[instanceId] = Date.now();
@@ -266,7 +273,7 @@ export const useTorrentsStore = defineStore('torrents', {
         this._syncSelected();
         return true;
       } catch (e) {
-        this.connectionError = e.response?.data?.error || e.message || '无法连接到下载客户端';
+        // 错误由全局 toast 统一提示；页面不再维护连接错误横幅
         if (!silent) console.warn(`获取种子数据失败（${instanceId}）:`, e);
         return false;
       } finally {
@@ -296,11 +303,19 @@ export const useTorrentsStore = defineStore('torrents', {
         const fullTorrents = await getByHashes({ items });
 
         const newList = [...this.list];
+        // 一次性建立 uniqueKey -> 下标索引，避免对每个增量种子线性扫描整个列表
+        // （原 findIndex 在大列表 + 大增量下是 O(已加载数 × 增量数)，会阻塞主线程）
+        const indexByKey = new Map();
+        newList.forEach((t, index) => {
+          indexByKey.set(t.uniqueKey || `${t.instanceId}:${t.hash}`, index);
+        });
         fullTorrents.forEach(t => {
-          const idx = newList.findIndex(exist => exist.uniqueKey === t.uniqueKey);
-          if (idx !== -1) {
+          const key = t.uniqueKey || `${t.instanceId}:${t.hash}`;
+          const idx = indexByKey.get(key);
+          if (idx !== undefined) {
             newList[idx] = markRaw(t);
           } else {
+            indexByKey.set(key, newList.length);
             newList.push(markRaw(t));
           }
         });
@@ -309,10 +324,6 @@ export const useTorrentsStore = defineStore('torrents', {
 
       this._adjustPage();
       this._syncSelected();
-    },
-
-    clearConnectionError() {
-      this.connectionError = null;
     },
 
     _adjustPage() {
@@ -490,11 +501,32 @@ export const useTorrentsStore = defineStore('torrents', {
     },
 
     async _executeActionInBatches(instanceId, action, hashes, deleteData, onProgress) {
+      const batches = [];
       for (let i = 0; i < hashes.length; i += ACTION_BATCH_SIZE) {
-        const batch = hashes.slice(i, i + ACTION_BATCH_SIZE);
-        await actionTorrents(instanceId, { action, hashes: batch, deleteData });
-        if (onProgress) onProgress();
+        batches.push(hashes.slice(i, i + ACTION_BATCH_SIZE));
       }
+      if (batches.length === 0) return;
+
+      let nextIndex = 0;
+      let aborted = false;
+      const worker = async () => {
+        while (!aborted && nextIndex < batches.length) {
+          const batch = batches[nextIndex++];
+          try {
+            await actionTorrents(instanceId, { action, hashes: batch, deleteData });
+          } catch (e) {
+            // 首个失败即停止派发新批次；已在途的请求自然收尾
+            aborted = true;
+            throw e;
+          }
+          if (onProgress) onProgress();
+        }
+      };
+
+      // 比完全串行快，又不会把上千个种子的请求一次性全压给下载器
+      await Promise.all(
+        Array.from({ length: Math.min(ACTION_CONCURRENCY, batches.length) }, () => worker())
+      );
     },
 
     async executeBatchAction(action, deleteData = false) {

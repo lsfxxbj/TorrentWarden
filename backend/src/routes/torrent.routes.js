@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import multer from 'multer';
+import os from 'os';
+import crypto from 'crypto';
+import fs from 'fs/promises';
 import {
   getInstanceTorrents,
+  getInstanceStats,
   torrentAction,
   addTorrent,
   getTorrentFiles,
@@ -27,9 +31,14 @@ import {
 
 const router = Router();
 
+// 落盘而非内存：慢速/并发上传不再长时间占用进程内存，处理完即删除
 const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024 },
+  storage: multer.diskStorage({
+    destination: os.tmpdir(),
+    filename: (req, file, cb) => cb(null, `torrentwarden-${crypto.randomUUID()}.torrent`),
+  }),
+  // 种子文件通常远小于 8MB；同时限制表单字段数，避免构造超大请求体
+  limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 10, parts: 12 },
   fileFilter: (req, file, cb) => {
     const allowedExt = '.torrent';
     const ext = file.originalname.toLowerCase().slice(-allowedExt.length);
@@ -43,6 +52,8 @@ const upload = multer({
 });
 
 function handleMulterError(err, req, res, next) {
+  // multer 通常自行清理失败上传，这里兜底防止临时文件残留
+  if (req.file?.path) fs.unlink(req.file.path).catch(() => {});
   if (err instanceof multer.MulterError) {
     return res.status(400).json({ error: `上传错误：${err.message}` });
   } else if (err) {
@@ -51,6 +62,7 @@ function handleMulterError(err, req, res, next) {
   next();
 }
 
+router.get('/:id/stats', getInstanceStats);
 router.get('/:id/torrents', getInstanceTorrents);
 router.post('/:id/torrents/action', torrentAction);
 router.post('/:id/torrents/add', upload.single('file'), handleMulterError, addTorrent);

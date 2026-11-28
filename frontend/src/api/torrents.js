@@ -4,6 +4,8 @@ import http from './http';
 const enc = encodeURIComponent;
 
 export const getTorrents = (instanceId) => http.get(`/instances/${instanceId}/torrents`);
+// 直连实例的原生统计，不经过项目缓存
+export const getInstanceStats = (instanceId) => http.get(`/instances/${instanceId}/stats`);
 export const getAllTorrents = () => http.get('/torrents/all');
 export const actionTorrents = (instanceId, data) => http.post(`/instances/${instanceId}/torrents/action`, data);
 export const addTorrent = (instanceId, formData) =>
