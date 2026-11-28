@@ -297,8 +297,11 @@ export default class QBittorrentClient {
     if (urls) form.append('urls', urls);
     if (fileBuffer) form.append('torrents', fileBuffer, { filename: 'upload.torrent' });
     if (savePath) form.append('savepath', savePath);
-    const headers = form.getHeaders();
-    return this.request('post', '/api/v2/torrents/add', form, headers);
+    // FormData 是只能消费一次的流：401 重试复用同一个流会挂起或发出空 body。
+    // 先缓冲成 Buffer，请求体即可安全地重复发送。
+    const body = await form.getBuffer();
+    const headers = { ...form.getHeaders(), 'Content-Length': body.length };
+    return this.request('post', '/api/v2/torrents/add', body, headers);
   }
 
   async getVersion() {

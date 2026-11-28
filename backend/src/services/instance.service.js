@@ -1,18 +1,36 @@
+import net from 'net';
 import instanceModel from '../models/instance.model.js';
 import clientFactory from './client.factory.js';
 import { CLIENT_TYPES } from '../constants.js';
 import { aggregateService } from './aggregate.service.js';   // 新增导入
 import { isValidUrlBase } from '../utils/url-guard.js';
 
-// 简单的主机格式验证（允许IP或域名）
+// 简单的主机格式验证（允许 IPv4 / IPv6 / 域名）
 function isValidHost(host) {
   if (!host || typeof host !== 'string') return false;
+  const value = host.trim();
+  // net.isIP() 会接受带 zone 的 IPv6（如 fe80::1%eth0），但 % 在 URL 主机里需要额外编码，
+  // 两个客户端目前都不处理，明确拒绝比拼接出一个连不上的 baseURL 更好。
+  if (value.includes('%')) return false;
+  if (net.isIP(value) === 6) return true;
+  if (value.startsWith('[') && value.endsWith(']')) {
+    return net.isIP(value.slice(1, -1)) === 6;
+  }
   const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
-  if (ipv4Regex.test(host)) {
-    return host.split('.').every(part => Number(part) >= 0 && Number(part) <= 255);
+  if (ipv4Regex.test(value)) {
+    return value.split('.').every(part => Number(part) >= 0 && Number(part) <= 255);
   }
   const domainRegex = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
-  return domainRegex.test(host);
+  return domainRegex.test(value);
+}
+
+// IPv6 字面量在 URL 里必须用方括号包住，否则 `${host}:${port}` 会被解析成一串非法主机名。
+// 这里统一规范化一次，存储与后续拼接都用同一个值；对已带方括号的地址保持幂等。
+function normalizeHost(host) {
+  const value = String(host).trim();
+  if (value.startsWith('[') && value.endsWith(']')) return value;
+  if (net.isIP(value) === 6) return `[${value}]`;
+  return value;
 }
 
 // 连接字段校验：create / update / testConnection 共用同一套规则，
@@ -39,7 +57,7 @@ function validateConnectionFields(data) {
   const useSSLBoolean = useSSL === true || useSSL === 'true' || useSSL === 1 || useSSL === '1';
   return {
     type,
-    host: host.trim(),
+    host: normalizeHost(host),
     port: portNum,
     username: username || '',
     password: password || '',
@@ -78,9 +96,10 @@ function isValidId(id) {
 const VERSION_TTL = 60 * 1000;
 const versionCache = new Map();
 
-async function resolveClientVersion(inst) {
+async function resolveClientVersion(inst, force = false) {
   const cached = versionCache.get(inst.id);
-  if (cached && Date.now() - cached.timestamp < VERSION_TTL) return cached.version;
+  // 手动刷新时绕过 TTL：否则实例恢复后，一次连接失败会把「离线」状态锁死 60 秒
+  if (!force && cached && Date.now() - cached.timestamp < VERSION_TTL) return cached.version;
   try {
     const version = await clientFactory.getClient(inst).getVersion();
     const value = version ?? null;
@@ -94,12 +113,13 @@ async function resolveClientVersion(inst) {
 }
 
 const instanceService = {
-  async getInstancesWithVersion() {
+  // force=true 用于用户主动「刷新状态」：跳过版本缓存，立即重新探测每个启用实例
+  async getInstancesWithVersion(force = false) {
     const instances = instanceModel.getAll();
     return Promise.all(instances.map(async (inst) => {
       const safe = { ...inst, hasPassword: !!inst.password };
       delete safe.password;
-      safe.clientVersion = inst.enabled ? await resolveClientVersion(inst) : null;
+      safe.clientVersion = inst.enabled ? await resolveClientVersion(inst, force) : null;
       return safe;
     }));
   },
@@ -202,8 +222,11 @@ const instanceService = {
 
     // 与 create/update 使用同一套字段校验，避免本接口被当作任意地址的 SSRF 探针
     const validated = validateConnectionFields(config);
+    // 临时客户端必须使用独立 id：若沿用真实实例 id，会先把该实例已缓存的客户端
+    // （含 qB cookie / Transmission 会话）踢出缓存，导致下一次真实请求重新登录，
+    // 还可能与正在进行的请求交错。时间戳 + 随机数避免同一毫秒内的测试互相覆盖。
     const testInstance = {
-      id: config.id || `test-${Date.now()}`,
+      id: `test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       name: config.name || 'test',
       ...validated,
       urlBase: validated.urlBase ||
@@ -212,14 +235,11 @@ const instanceService = {
     };
 
     try {
-      clientFactory.invalidateClient(testInstance.id);
       const client = clientFactory.getClient(testInstance);
       await client.test();
-      clientFactory.invalidateClient(testInstance.id);
       return { ok: true };
-    } catch (e) {
+    } finally {
       clientFactory.invalidateClient(testInstance.id);
-      throw e;
     }
   },
 };

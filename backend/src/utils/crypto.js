@@ -87,7 +87,7 @@ function decrypt(text) {
       decipher.setAuthTag(tag);
       return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
     } catch (e) {
-      throw new Error(`凭据解密失败（密钥可能已轮换或数据被篡改）: ${e.message}`);
+      throw new Error(`凭据解密失败（密钥可能已轮换或数据被篡改）: ${e.message}`, { cause: e });
     }
   }
 
@@ -101,7 +101,7 @@ function decrypt(text) {
     decrypted += decipher.final('utf8');
     return decrypted;
   } catch (e) {
-    throw new Error(`历史凭据解密失败（密钥可能已轮换或数据被篡改）: ${e.message}`);
+    throw new Error(`历史凭据解密失败（密钥可能已轮换或数据被篡改）: ${e.message}`, { cause: e });
   }
 }
 

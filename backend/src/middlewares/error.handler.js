@@ -5,7 +5,7 @@ export default function errorHandler(err, req, res, next) {
   }
 
   let status = err.status || 500;
-  let message = '服务器内部错误';
+  let message; // 下面的分支会覆盖所有情况，无需初始值
 
   if (err.isAxiosError) {
     if (err.code === 'ECONNABORTED') {

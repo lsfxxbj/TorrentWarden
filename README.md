@@ -32,7 +32,7 @@
 
 | 层 | 技术 |
 | --- | --- |
-| 前端 | Vue 3、Vite 5、Pinia、Element Plus、ECharts |
+| 前端 | Vue 3、Vite 6、Pinia、Element Plus、ECharts |
 | 后端 | Node.js（ESM）、Express 4、axios、multer |
 | 客户端适配 | qBittorrent WebUI API v2、Transmission RPC |
 
@@ -61,7 +61,8 @@ frontend/
 
 ### 环境要求
 
-- Node.js 18+
+- Node.js 20.19+（开发、前端构建与 lint；`unplugin-vue-components` 与 ESLint 10 的下限要求）。仅运行后端服务时 Node.js 18+ 即可。
+- Docker 镜像默认基于 Node 22 LTS（`node:22-alpine`，维护至 2027-04-30）；Node 20 已于 2026-04-30 EOL，不再使用。
 - 已运行并开启 WebUI / RPC 的 qBittorrent 或 Transmission 实例
 
 ### 后端
@@ -81,6 +82,33 @@ npm run dev        # http://localhost:5173，/api 与 /icons 已代理到 3000 �
 ```
 
 Vite 开发服务器已把 `/api` 与 `/icons` 代理到 `http://localhost:3000`，因此开发时前后端需同时启动。
+
+### 代码检查与测试
+
+项目根目录是统一的 lint 入口（ESLint 10 flat config），同时覆盖后端与前端：
+
+```bash
+cd <项目根目录>
+npm install            # 安装工作区 lint 依赖
+npm run lint           # 检查 backend/src、backend/tests、frontend/src 与 vite.config.js
+
+cd backend
+npm test               # 后端 node:test 单元测试，零外部依赖
+```
+
+在 `backend/` 或 `frontend/` 目录内执行 `npm run lint` 也会转发到根目录的同一套配置。
+
+### 前端按需引入约定
+
+Element Plus 组件、`v-loading` 指令与 `@element-plus/icons-vue` 图标由 `unplugin-vue-components` 在构建期自动按需引入，`main.js` 不再全量注册：
+
+- 模板里直接写 `<el-button>` / `<Refresh />` 即可，新增组件或图标无需手动 import。
+- 命令式 API（`ElMessage` / `ElMessageBox`）走 `frontend/src/utils/element-plus.js`；业务代码里写的 `from 'element-plus'` 会被 Vite 精确 alias 重定向到该出口，避免命中整包入口导致产物膨胀。
+- 中文 locale 由 `App.vue` 的 `<el-config-provider>` 提供。
+
+### 依赖安全与版本约定
+
+`npm audit` 需在 `backend/` 与 `frontend/` 分别执行（根目录只扫描 lint 工具链）。前端固定在 Vite 6.4.6：npm 会建议 `vite@8.4.0`（跨 3 个 major），但 6.4.6 已带 `esbuild ^0.25.0`、且版本高于受影响的 `<=6.4.3`，足以覆盖全部已知 vite / esbuild 公告，同时 `@vitejs/plugin-vue@5.2.4` 的 peer 明确支持 `^6.0.0`。**不要**在未重新验证按需引入 resolver 的情况下运行 `npm audit fix --force`。
 
 ### 生产模式
 
@@ -165,14 +193,24 @@ docker compose logs -f
 
 - 下载器在局域网（例如 `192.168.1.9`）：默认 bridge 网络可直接访问，在「实例管理」中照常填写地址。
 - 下载器在宿主机且只监听 `127.0.0.1`：Linux 可用 `network_mode: host`，或添加 `--add-host=host.docker.internal:host-gateway` 并把主机填为 `host.docker.internal`；Docker Desktop 可直接使用 `host.docker.internal`。
+- IPv6 地址可直接填写（如 `::1`）或写成 `[::1]`，保存时会自动规范化为带方括号的形式；暂不支持带 zone 后缀（如 `fe80::1%eth0`）的地址。
 
 ### 注意
 
-- 镜像基于 Node 20 LTS，并以非 root 用户 `node` 运行；对外暴露前仍建议配置反向代理与 HTTPS。
+- 镜像默认基于 Node 22 LTS（`node:22-alpine`），两个构建阶段共用同一基线，并以非 root 用户 `node` 运行；Node 20 已于 2026-04-30 EOL。对外暴露前仍建议配置反向代理与 HTTPS。
 - 导航图标统一存放在 `backend/data/icons`（容器内为 `/app/data/icons`，已随持久化卷保留），由后端 `/icons` 静态目录对外提供；前端不再内置图标，新增图标只需落盘到该目录即生效，无需重新构建前端。
 - **从旧版本升级**：导航数据已由 `data/` 迁到 `config/`。若 `docker-data/data/navigation.json` 仍存在，请先把它移动到 `docker-data/config/navigation.json`，否则升级后导航项会显示为空（本地运行同理，移动 `backend/data/navigation.json` → `backend/config/navigation.json`）。
 - 升级时保留 `docker-data/` 与 `.env`，重新 `docker compose up -d --build` 即可；**不要删除 `/app/data/secret.key` 或更换 `APP_SECRET`**。
 - **从旧版本升级（密钥路径）**：加密主密钥已由 `config/secret.key` 迁到 `data/secret.key`。若 `docker-data/config/secret.key` 仍存在，请先把它移动到 `docker-data/data/secret.key`（本地运行同理，移动 `backend/config/secret.key` → `backend/data/secret.key`），否则升级后会生成新密钥，导致已保存的实例密码无法解密。
+
+### Node 基线升级
+
+`backend/Dockerfile` 顶部用 `ARG NODE_IMAGE` 统一两个构建阶段的 Node 镜像，`docker-compose.yml` 将其映射为构建参数 `NODE_IMAGE`（默认 `node:22-alpine`）：
+
+- Node 20 已于 2026-04-30 EOL；Node 22 处于维护 LTS，安全更新至 **2027-04-30**，之后应迁移到 Node 24 LTS（至 2028-04-30）或当时的 Active LTS。
+- 默认使用滚动标签以自动接收 22.x 补丁；如需完全可复现，在项目根目录 `.env` 中设置 `NODE_IMAGE=node:22.23.4-alpine`（具体 patch 请按 Docker Hub 实际标签填写）后重新构建。
+- 升级基线只需改这一处，然后执行 `docker compose up -d --build`，并至少验证 `npm ci`、`npm run build` 与 `/api/health`。
+- 本机没有 Docker 时，可在临时目录复刻构建阶段：复制 `frontend/package.json` 与 `frontend/package-lock.json` 后执行 `npm ci && npm run build`；后端用 `npm ci --omit=dev`。
 
 ## 配置
 

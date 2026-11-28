@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import {
   getInstances,
+  getInstancesFresh,
   createInstance,
   updateInstance,
   deleteInstance,
@@ -166,9 +167,11 @@ export const useInstancesStore = defineStore('instances', {
       }
     },
 
-    async refreshInstancesStatus() {
+    // force=true 用于用户主动点「刷新状态」：绕过后端 60s 版本缓存，实例刚恢复也能立刻显示在线。
+    // 后台自动轮询必须传 false，否则会周期性重连所有实例，把之前修过的请求放大问题带回来。
+    async refreshInstancesStatus(force = true) {
       try {
-        const updatedInstances = await getInstances();
+        const updatedInstances = force ? await getInstancesFresh() : await getInstances();
         this.instances = updatedInstances;
       } catch (e) {
         console.warn('刷新实例状态失败', e);

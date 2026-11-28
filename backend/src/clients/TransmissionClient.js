@@ -15,6 +15,7 @@ export default class TransmissionClient {
   constructor(config) {
     this.config = config;
     this.sessionId = null;
+    this.initPromise = null; // 合并并发会话握手
     const scheme = config.useSSL ? 'https' : 'http';
     const baseURL = `${scheme}://${config.host}:${config.port}${config.urlBase || '/transmission/rpc'}`;
     this.http = axios.create({
@@ -28,15 +29,23 @@ export default class TransmissionClient {
   }
 
   async initSession() {
-    try {
-      await this.http.post('', { method: 'session-get' });
-    } catch (e) {
-      if (e.response?.status === 409) {
-        this.sessionId = e.response.headers['x-transmission-session-id'];
-        return;
-      }
-      throw e;
+    if (this.sessionId) return;
+    if (!this.initPromise) {
+      // 与 qB 登录合并同理：并发 RPC 不能各自发送一次 session-get，
+      // 否则每个调用都会先吃一个 409，握手请求数随并发线性增长。
+      this.initPromise = (async () => {
+        try {
+          await this.http.post('', { method: 'session-get' });
+        } catch (e) {
+          if (e.response?.status === 409) {
+            this.sessionId = e.response.headers['x-transmission-session-id'];
+            return;
+          }
+          throw e;
+        }
+      })().finally(() => { this.initPromise = null; });
     }
+    await this.initPromise;
   }
 
   async rpc(method, args = {}, retry = true, attempt = 0) {
@@ -406,40 +415,67 @@ export default class TransmissionClient {
     throw new Error('Transmission 不支持分类');
   }
   
+  /**
+   * 标签相关查询只读 id/hashString/labels。
+   * 原实现调用 getTorrents() 拉全量种子（含 fileStats / trackerStats 等重字段），
+   * 只为聚合标签，也是导航统计之外最重的一次无谓拉取。
+   */
+  async getTagRows() {
+    const data = await this.rpc('torrent-get', {
+      fields: ['id', 'hashString', 'labels'],
+    });
+    return (data.torrents || []).map(t => ({
+      hash: t.hashString,
+      tags: Array.isArray(t.labels) ? t.labels.map(String) : [],
+    })).filter(row => row.hash);
+  }
+
+  /**
+   * 批量改标签：按「替换后的标签集合」分组，相同结果的一组种子只需一次 torrent-set。
+   * 原实现逐种子串行写（N 次 RPC），全量 4 万种子时几乎不可用；分组后通常只有个位数批次，
+   * 再用有限并发提交，避免一次打满下载器。
+   */
+  async applyTagChange(target, transform) {
+    const rows = await this.getTagRows();
+    const groups = new Map();
+    for (const row of rows) {
+      if (!row.tags.includes(target)) continue;
+      const labels = [...new Set(transform(row.tags).filter(Boolean))];
+      const key = JSON.stringify(labels);
+      if (!groups.has(key)) groups.set(key, { labels, ids: [] });
+      groups.get(key).ids.push(row.hash);
+    }
+
+    const batches = [...groups.values()];
+    if (batches.length === 0) return { ok: true };
+    await mapWithConcurrency(batches, batch => this.rpc('torrent-set', {
+      ids: batch.ids,
+      labels: batch.labels,
+    }), 8);
+    return { ok: true };
+  }
+
   async getTags() {
-    const torrents = await this.getTorrents();
+    const rows = await this.getTagRows();
     const tags = new Set();
-    torrents.forEach(t => t.tags?.forEach(tag => tags.add(tag)));
+    rows.forEach(row => row.tags.forEach(tag => tags.add(tag)));
     return [...tags];
   }
-  
-  async createTag(name) {
-    // 通过设置空种子的标签来实现标签创建（Transmission 标签本质上是种子属性）
-    return { ok: true };
-  }
-  
-  async renameTag(oldName, newName) {
-    const torrents = await this.getTorrents();
-    for (const t of torrents) {
-      if (t.tags?.includes(oldName)) {
-        const newTags = t.tags.map(tag => tag === oldName ? newName : tag);
-        await this.setTags(t.hash, newTags);
-      }
-    }
-    return { ok: true };
-  }
-  
-  async deleteTag(name) {
-    const torrents = await this.getTorrents();
-    for (const t of torrents) {
-      if (t.tags?.includes(name)) {
-        const newTags = t.tags.filter(tag => tag !== name);
-        await this.setTags(t.hash, newTags);
-      }
-    }
-    return { ok: true };
 
-  } 
+  async createTag(name) {
+    // Transmission 的标签是种子属性，没有独立的「创建标签」接口
+    return { ok: true };
+  }
+
+  async renameTag(oldName, newName) {
+    if (!oldName || !newName || oldName === newName) return { ok: true };
+    return this.applyTagChange(oldName, tags => tags.map(tag => tag === oldName ? newName : tag));
+  }
+
+  async deleteTag(name) {
+    if (!name) return { ok: true };
+    return this.applyTagChange(name, tags => tags.filter(tag => tag !== name));
+  }
    
   async getSessionStats() {
     return await this.rpc('session-stats');

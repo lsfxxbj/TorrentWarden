@@ -1,0 +1,16 @@
+{
+  "name": "torrentwarden-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Workspace-level lint entry for backend and frontend (no runtime dependencies)",
+  "scripts": {
+    "lint": "eslint eslint.config.js backend/src backend/tests frontend/src frontend/vite.config.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-vue": "^10.12.1",
+    "globals": "^17.14.0"
+  }
+}

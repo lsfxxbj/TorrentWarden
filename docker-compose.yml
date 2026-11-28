@@ -3,6 +3,11 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        # 对应 Dockerfile 顶部的 NODE_IMAGE。默认随 22.x 滚动接收安全补丁；
+        # 需要完全可复现时，在 .env 里设为具体 patch 标签（例如 NODE_IMAGE=node:22.23.4-alpine，
+        # 请以 Docker Hub 上实际存在的 22.x 标签为准）。后续升级到 24/26 LTS 也只需改这里。
+        NODE_IMAGE: "${NODE_IMAGE:-node:22-alpine}"
     image: torrentwarden:latest
     container_name: torrentwarden
     restart: unless-stopped

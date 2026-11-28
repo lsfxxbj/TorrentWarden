@@ -608,7 +608,8 @@ export const useTorrentsStore = defineStore('torrents', {
           this.fetchTorrents(instStore.currentId, false, true).catch(() => {});
           const now = Date.now();
           if (!this._lastInstanceStatusRefresh || now - this._lastInstanceStatusRefresh > this.instanceStatusRefreshInterval) {
-            instStore.refreshInstancesStatus();
+            // 后台轮询走缓存版本，不强制重连所有下载器实例
+            instStore.refreshInstancesStatus(false);
             this._lastInstanceStatusRefresh = now;
           }
         }

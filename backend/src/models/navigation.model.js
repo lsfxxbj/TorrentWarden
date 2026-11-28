@@ -171,7 +171,7 @@ async function loadNavigation() {
     raw = await fs.readFile(DATA_FILE, 'utf8');
   } catch (e) {
     if (e.code !== 'ENOENT') {
-      throw new Error(`读取导航数据文件失败，已拒绝以空列表覆盖: ${DATA_FILE} - ${e.message}`);
+      throw new Error(`读取导航数据文件失败，已拒绝以空列表覆盖: ${DATA_FILE} - ${e.message}`, { cause: e });
     }
     raw = '[]';
     try {
@@ -187,7 +187,7 @@ async function loadNavigation() {
   try {
     parsed = JSON.parse(raw);
   } catch (e) {
-    throw new Error(`导航数据文件解析失败，已拒绝覆盖原文件: ${DATA_FILE} - ${e.message}`);
+    throw new Error(`导航数据文件解析失败，已拒绝覆盖原文件: ${DATA_FILE} - ${e.message}`, { cause: e });
   }
 
   const source = Array.isArray(parsed) ? parsed : [];

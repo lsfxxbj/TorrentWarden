@@ -2,7 +2,9 @@ import instanceService from '../services/instance.service.js';
 import asyncHandler from '../utils/asyncHandler.js';
 
 export const getInstances = asyncHandler(async (req, res) => {
-  const instances = await instanceService.getInstancesWithVersion();
+  // ?refresh=1：用户主动刷新实例状态，跳过 60s 版本缓存立即重新探测
+  const force = req.query.refresh === '1' || req.query.refresh === 'true';
+  const instances = await instanceService.getInstancesWithVersion(force);
   res.json(instances);
 });
 

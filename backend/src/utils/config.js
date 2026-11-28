@@ -42,14 +42,14 @@ function loadConfig() {
       }
       return config;
     }
-    throw new Error(`读取配置文件失败，已拒绝以默认配置覆盖: ${CONFIG_FILE} - ${e.message}`);
+    throw new Error(`读取配置文件失败，已拒绝以默认配置覆盖: ${CONFIG_FILE} - ${e.message}`, { cause: e });
   }
 
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch (e) {
-    throw new Error(`配置文件解析失败，已拒绝覆盖原文件: ${CONFIG_FILE} - ${e.message}`);
+    throw new Error(`配置文件解析失败，已拒绝覆盖原文件: ${CONFIG_FILE} - ${e.message}`, { cause: e });
   }
   config = withDefaults(parsed);
   return config;
@@ -73,7 +73,7 @@ export function updateConfig(patch) {
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2));
   } catch (e) {
     // 写盘失败必须让请求失败，否则前端会显示「已保存」但重启后配置丢失
-    throw new Error(`写入配置文件失败: ${CONFIG_FILE} - ${e.message}`);
+    throw new Error(`写入配置文件失败: ${CONFIG_FILE} - ${e.message}`, { cause: e });
   }
   config = next;
   return config;

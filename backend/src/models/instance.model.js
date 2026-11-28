@@ -26,7 +26,7 @@ async function loadInstances() {
       return;
     }
     // 文件存在但读不出来：绝不以空列表覆盖，否则一次权限/磁盘故障就会清空全部实例
-    throw new Error(`读取实例数据文件失败，已拒绝以空列表覆盖: ${DATA_FILE} - ${e.message}`);
+    throw new Error(`读取实例数据文件失败，已拒绝以空列表覆盖: ${DATA_FILE} - ${e.message}`, { cause: e });
   }
 
   let parsed;
@@ -34,7 +34,7 @@ async function loadInstances() {
     parsed = JSON.parse(raw);
   } catch (e) {
     // JSON 损坏：绝不回写
-    throw new Error(`实例数据文件解析失败，已拒绝覆盖原文件: ${DATA_FILE} - ${e.message}`);
+    throw new Error(`实例数据文件解析失败，已拒绝覆盖原文件: ${DATA_FILE} - ${e.message}`, { cause: e });
   }
   if (!Array.isArray(parsed)) {
     throw new Error(`实例数据文件格式错误（应为数组），已拒绝覆盖原文件: ${DATA_FILE}`);
@@ -48,7 +48,7 @@ async function loadInstances() {
     }));
   } catch (e) {
     // 密钥轮换 / 密文损坏时明确失败，避免上层误判为「空数据」后清空配置
-    throw new Error(`实例数据解密失败（密钥可能已轮换），已拒绝覆盖: ${DATA_FILE} - ${e.message}`);
+    throw new Error(`实例数据解密失败（密钥可能已轮换），已拒绝覆盖: ${DATA_FILE} - ${e.message}`, { cause: e });
   }
 }
 

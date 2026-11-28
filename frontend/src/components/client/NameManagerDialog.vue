@@ -116,7 +116,7 @@ async function handleDelete(row) {
     await ElMessageBox.confirm(
       `确定删除${props.config.nameKind}「${row.name}」吗？`,
       '提示',
-      { type: 'warning' }
+      { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' }
     );
     await props.config.remove(instancesStore.currentId, row.name);
     await loadItems();

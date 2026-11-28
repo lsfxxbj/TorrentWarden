@@ -1,18 +1,23 @@
 <template>
-  <div class="app-container">
-    <TopNav :active="activeNav" @select="handleNavSelect" />
-    <div class="content">
-      <HomePage v-if="activeNav === 'home'" />
-      <NavigationPage v-else-if="activeNav === 'navigation'" />
-      <DashboardPage v-else-if="activeNav === 'dashboard'" />
-      <ClientPage v-else-if="activeNav === 'client'" />
-      <CrossSeedPage v-else-if="activeNav === 'cross-seed'" />
+  <!-- 按需引入后没有 app.use(ElementPlus, { locale })，改由 ConfigProvider 提供中文 locale
+       （el-pagination / el-date-picker 等模板内组件的文案依赖它） -->
+  <el-config-provider :locale="zhCn">
+    <div class="app-container">
+      <TopNav :active="activeNav" @select="handleNavSelect" />
+      <div class="content">
+        <HomePage v-if="activeNav === 'home'" />
+        <NavigationPage v-else-if="activeNav === 'navigation'" />
+        <DashboardPage v-else-if="activeNav === 'dashboard'" />
+        <ClientPage v-else-if="activeNav === 'client'" />
+        <CrossSeedPage v-else-if="activeNav === 'cross-seed'" />
+      </div>
     </div>
-  </div>
+  </el-config-provider>
 </template>
 
 <script setup>
 import { ref, defineAsyncComponent } from 'vue';
+import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import TopNav from './components/layout/TopNav.vue';
 import HomePage from './views/HomePage.vue';
 import NavigationPage from './views/NavigationPage.vue';

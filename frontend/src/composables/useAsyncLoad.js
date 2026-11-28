@@ -127,7 +127,7 @@ export function clearAllCache() {
 // 按条件清除缓存（例如根据实例ID）
 export function clearCacheByPredicate(predicate) {
   // predicate 接收参数数组，返回布尔值
-  for (const [key, entry] of cache.entries()) {
+  for (const key of cache.keys()) {
     try {
       const params = JSON.parse(key);
       if (predicate(params)) {

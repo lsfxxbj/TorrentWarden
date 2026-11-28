@@ -1,21 +1,17 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
-import ElementPlus from 'element-plus';
-import 'element-plus/dist/index.css';
-import * as ElementPlusIconsVue from '@element-plus/icons-vue';
-import zhCn from 'element-plus/es/locale/lang/zh-cn';
+// 组件、图标与组件样式由 unplugin-vue-components 在构建期按需引入（见 vite.config.js），
+// 不再 app.use(ElementPlus) 全量注册。
+// 命令式 API 不经过组件解析，需显式引入其样式链（内部会级联带上 base.css 等依赖）。
+import 'element-plus/es/components/message/style/css.mjs';
+import 'element-plus/es/components/message-box/style/css.mjs';
+import 'element-plus/es/components/loading/style/css.mjs';
 import App from './App.vue';
 
 const app = createApp(App);
 const pinia = createPinia();
 
 app.use(pinia);
-app.use(ElementPlus, { locale: zhCn });
-
-// 注册所有图标
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-  app.component(key, component);
-}
 
 // 全局自定义指令：点击元素外部触发
 app.directive('click-outside', {

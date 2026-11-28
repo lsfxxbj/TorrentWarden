@@ -144,7 +144,7 @@ const torrentService = {
     const client = clientFactory.getClient(instance);
 
     let fullSync = false;
-    let changedHashes = [];
+    let changedHashes; // 两个客户端分支都会赋值，else 分支直接抛错
     let removedHashes = [];
 
     if (instance.type === CLIENT_TYPES.TRANSMISSION) {
