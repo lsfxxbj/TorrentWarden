@@ -49,6 +49,12 @@
       <span class="seeding-time">平均做种：{{ formatAverageDays(item) }}</span>
       <span class="total-uploaded">总上传量：{{ formatSize(item.totalUploaded || 0) }}</span>
     </div>
+
+    <!-- 种子健康度：绿种（正常）+ 红种（错误/警告） -->
+    <div class="seed-info">
+      <span class="green-count">绿种：{{ item.greenCount ?? 0 }}</span>
+      <span class="red-count">红种：<span :class="{ 'error-number': (item.redCount ?? 0) > 0 }">{{ item.redCount ?? 0 }}</span></span>
+    </div>
   </el-card>
 </template>
 
@@ -222,7 +228,14 @@ function formatAverageDays(item) {
 .seed-count,
 .seed-size,
 .seeding-time,
-.total-uploaded {
+.total-uploaded,
+.green-count,
+.red-count {
   font-weight: 500;
 }
+
+.error-number {
+  color: #f23434;
+}
+
 </style>

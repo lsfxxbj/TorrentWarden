@@ -47,6 +47,8 @@ async function doRefreshNavigationStats() {
   for (const item of navigationItems) {
     const stat = {
       seedCount: 0,
+      greenCount: 0, // 正常种子（status !== 'error'）
+      redCount: 0,   // 错误/警告种子（status === 'error'）
       seedSize: 0,
       seedingTime: 0,
       totalUploaded: 0,
@@ -81,6 +83,8 @@ async function doRefreshNavigationStats() {
         if (!stats) continue;
         for (const stat of stats) {
           stat.seedCount += 1;
+          if (torrent.status === 'error') stat.redCount += 1;
+          else stat.greenCount += 1;
           stat.seedSize += torrent.size || 0;
           stat.seedingTime += torrent.seedingTime || 0;
           stat.totalUploaded += torrent.uploaded || 0;
@@ -111,6 +115,8 @@ export function getNavigationWithStats() {
     return {
       ...item,
       seedCount: stat?.seedCount ?? 0,
+      greenCount: stat?.greenCount ?? 0,
+      redCount: stat?.redCount ?? 0,
       seedSize: stat?.seedSize ?? 0,
       seedingTime: stat?.seedingTime ?? 0,
       totalUploaded: stat?.totalUploaded ?? 0,

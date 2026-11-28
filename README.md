@@ -47,8 +47,7 @@ backend/
     utils/                           # 配置、加解密、异步包装
   config/settings.json               # 缓存 TTL 等默认配置（入库）
   config/navigation.json             # 导航项（入库，请按需修改其中的站点信息）
-  config/secret.key                  # 加密主密钥（本地生成，不入库）
-  data/                              # 运行时数据：实例凭据与图标缓存（整个目录不入库）
+  data/                              # 运行时数据：实例凭据、加密主密钥与图标缓存（整个目录不入库）
   Dockerfile
 frontend/
   src/
@@ -141,8 +140,8 @@ docker compose logs -f
 | 容器路径 | 内容 | 说明 |
 | --- | --- | --- |
 | `/app/public` | 前端构建产物 | 镜像内置（`FRONTEND_DIST=/app/public`），无需挂载 |
-| `/app/config` | `settings.json`、`navigation.json`、`secret.key` | **必须持久化**：导航项与密钥；密钥变化会导致已保存的实例密码解密失败、启动报错 |
-| `/app/data` | `clients.json`、`icons/` | **必须持久化**：实例凭据与图标缓存 |
+| `/app/config` | `settings.json`、`navigation.json` | **必须持久化**：导航项配置 |
+| `/app/data` | `clients.json`、`secret.key`、`icons/` | **必须持久化**：实例凭据、加密主密钥与图标缓存；密钥变化会导致已保存的实例密码解密失败、启动报错 |
 
 仓库已提供 `backend/config/settings.json` 与 `backend/config/navigation.json`；镜像不会内置这两份配置（见 `.dockerignore`），容器内由持久化卷提供，文件不存在时程序会自动创建默认配置、空列表与随机密钥。若设置了 `APP_SECRET`，密钥不再落盘，此时 `/app/config` 保存 `settings.json` 与 `navigation.json`。
 
@@ -170,19 +169,20 @@ docker compose logs -f
 ### 注意
 
 - 镜像基于 Node 20 LTS，并以非 root 用户 `node` 运行；对外暴露前仍建议配置反向代理与 HTTPS。
-- 导航图标统一存放在 `backend/data/icons`（容器内为 `/app/data/icons`，已随持久化卷保留），由后端 `/icons` 静态目录对外提供；仓库内置的 `frontend/src/assets/siteicons/` 作为回退。新增远程图标会自动本地化并立即生效，无需重新构建前端。
+- 导航图标统一存放在 `backend/data/icons`（容器内为 `/app/data/icons`，已随持久化卷保留），由后端 `/icons` 静态目录对外提供；前端不再内置图标，新增图标只需落盘到该目录即生效，无需重新构建前端。
 - **从旧版本升级**：导航数据已由 `data/` 迁到 `config/`。若 `docker-data/data/navigation.json` 仍存在，请先把它移动到 `docker-data/config/navigation.json`，否则升级后导航项会显示为空（本地运行同理，移动 `backend/data/navigation.json` → `backend/config/navigation.json`）。
-- 升级时保留 `docker-data/` 与 `.env`，重新 `docker compose up -d --build` 即可；**不要删除 `/app/config/secret.key` 或更换 `APP_SECRET`**。
+- 升级时保留 `docker-data/` 与 `.env`，重新 `docker compose up -d --build` 即可；**不要删除 `/app/data/secret.key` 或更换 `APP_SECRET`**。
+- **从旧版本升级（密钥路径）**：加密主密钥已由 `config/secret.key` 迁到 `data/secret.key`。若 `docker-data/config/secret.key` 仍存在，请先把它移动到 `docker-data/data/secret.key`（本地运行同理，移动 `backend/config/secret.key` → `backend/data/secret.key`），否则升级后会生成新密钥，导致已保存的实例密码无法解密。
 
 ## 配置
 
 - 客户端实例在应用内通过「实例管理」添加，数据保存到 `backend/data/clients.json`，密码经 AES-256-GCM 加密后落盘（带认证标签，可检测密文篡改；历史 CBC 密文仍可读取，下次保存时自动升级为新格式）。
 - 导航项在应用内通过「导航」页面维护，数据保存到 `backend/config/navigation.json`；仓库附带的这份含真实站点配置，请按需修改。
-- 加密主密钥来自环境变量 `APP_SECRET`；未设置时会在 `backend/config/secret.key` 自动生成。
+- 加密主密钥来自环境变量 `APP_SECRET`；未设置时会在 `backend/data/secret.key` 自动生成。
 - 缓存与刷新间隔等默认值见 `backend/config/settings.json`，也可在应用内「设置」中调整。
 - 可选环境变量：`PORT`、`ALLOWED_ORIGINS`、`FRONTEND_DIST`、`CONFIG_FILE`、`DATA_FILE`、`NAVIGATION_FILE`、`ICON_DIR`、`APP_SECRET`、`AUTH_USER`、`AUTH_PASS`、`ALLOW_PRIVATE_ICON_HOSTS`、`ALLOWED_SAVE_ROOTS`（详见「环境变量」表）。
 
-> `backend/data/` 整个目录与 `backend/config/secret.key` 不入库。`backend/config/navigation.json` 随仓库提供，含真实站点域名与 tracker 地址；该文件已被 git 追踪，在应用内改动后会出现在 `git status` 中，提交前请核对内容。clone 后首次启动会自动生成密钥与空实例列表。
+> `backend/data/` 整个目录（含加密主密钥）不入库。`backend/config/navigation.json` 随仓库提供，含真实站点域名与 tracker 地址；该文件已被 git 追踪，在应用内改动后会出现在 `git status` 中，提交前请核对内容。clone 后首次启动会自动生成密钥与空实例列表。
 
 ## 接口概览
 

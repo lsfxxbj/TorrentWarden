@@ -5,6 +5,7 @@
       <div class="toolbar-left">
         <span class="page-title">辅种管理</span>
         <el-tag v-if="loading" type="info" size="small">加载中...</el-tag>
+        <el-tag v-else-if="loadError" type="danger" size="small" :title="loadError">数据刷新失败，请重试</el-tag>
         <el-tag v-else type="success" size="small">{{ total }} 个唯一种子</el-tag>
       </div>
       <div class="toolbar-right">
@@ -91,6 +92,7 @@ const instancesStore = useInstancesStore();
 const torrentsStore = useTorrentsStore();
 
 const loading = ref(false);
+const loadError = ref(null);    // 刷新失败提示（区分"无数据"与"加载失败"）
 const allSeeds = ref([]);       // 当前页数据
 const total = ref(0);           // 总条数
 const searchQuery = ref('');
@@ -118,12 +120,14 @@ async function loadData() {
     if (seq !== loadSeq) return; // 丢弃过期响应，避免旧结果覆盖新搜索/分页
     allSeeds.value = result.items;
     total.value = result.total;
+    loadError.value = result.error || null;
     expandedRowKeys.value = [];
   } catch (e) {
     if (seq !== loadSeq) return;
     console.warn('加载辅种数据失败', e);
     allSeeds.value = [];
     total.value = 0;
+    loadError.value = e.message || '加载失败';
   } finally {
     if (seq === loadSeq) loading.value = false;
   }

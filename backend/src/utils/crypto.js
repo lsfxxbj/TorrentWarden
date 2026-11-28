@@ -4,7 +4,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SECRET_FILE = path.join(__dirname, '..', '..', 'config', 'secret.key');
+// 主密钥与实例凭据同属运行时数据，统一放在 data/（整个目录不入库）
+const SECRET_FILE = path.join(__dirname, '..', '..', 'data', 'secret.key');
 
 // 新数据用 AES-256-GCM（自带认证标签，可检测密文篡改）；
 // 旧格式 AES-256-CBC 仅保留解密能力，保证升级后历史密码仍可读取。

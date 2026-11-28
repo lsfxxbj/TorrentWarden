@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import axios from 'axios';
 import { ICON_DIR } from '../utils/paths.js';
 import { assertPublicTarget, assertRedirectTarget } from '../utils/url-guard.js';
+import { encodeField, decodeField } from '../utils/rot13.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,10 +48,11 @@ function getHostname(domain) {
   }
 }
 
-function normalizeItem(item, index) {
-  let domains = item.domains;
+// 从配置读取时解码：应用内部（统计匹配、图标下载、前端展示）始终使用明文
+function decodeItem(item, index) {
+  let domains = decodeField(item.domains);
   if (!Array.isArray(domains)) {
-    domains = item.domain ? [item.domain] : [];
+    domains = item.domain ? [decodeField(item.domain)] : [];
   }
   return {
     id: item.id || crypto.randomUUID(),
@@ -58,7 +60,7 @@ function normalizeItem(item, index) {
     nickname: item.nickname || '',
     iconUrl: item.iconUrl || null,
     domains,
-    trackers: Array.isArray(item.trackers) ? item.trackers : [],
+    trackers: Array.isArray(item.trackers) ? decodeField(item.trackers) : [],
     openDate: item.openDate || item.openTime || '',
     closeDate: item.closeDate || item.closeTime || '',
     online: item.online !== undefined ? item.online : false,
@@ -189,8 +191,10 @@ async function loadNavigation() {
   }
 
   const source = Array.isArray(parsed) ? parsed : [];
-  const normalized = source.map(normalizeItem);
-  const structureChanged = JSON.stringify(normalized) !== JSON.stringify(parsed);
+  const normalized = source.map(decodeItem);
+  // 与「解码后的原始项」比较，避免编码值 vs 明文永远不同导致每次启动都回写
+  const decodedSource = source.map((item, i) => decodeItem(item, i));
+  const structureChanged = JSON.stringify(normalized) !== JSON.stringify(decodedSource);
   navigationItems = normalized;
 
   const iconsChanged = await syncRemoteIcons();
@@ -204,7 +208,13 @@ async function loadNavigation() {
 let writeQueue = Promise.resolve();
 
 async function saveNavigation() {
-  const content = JSON.stringify(navigationItems, null, 2);
+  // 落盘时编码 domains/trackers；内存中的 navigationItems 保持明文供应用使用
+  const encodedItems = navigationItems.map(item => ({
+    ...item,
+    domains: encodeField(item.domains),
+    trackers: encodeField(item.trackers),
+  }));
+  const content = JSON.stringify(encodedItems, null, 2);
   const result = writeQueue.then(async () => {
     await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
     await fs.writeFile(DATA_FILE, content);

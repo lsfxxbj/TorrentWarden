@@ -25,7 +25,7 @@ function createEmptySummaryCache() {
 }
 
 function createEmptyCrossSeedCache() {
-  return { data: [], total: 0, timestamp: 0, refreshing: false, refreshPromise: null, lastFailedAt: 0 };
+  return { data: [], total: 0, timestamp: 0, refreshing: false, refreshPromise: null, lastFailedAt: 0, lastError: null };
 }
 
 // 下游不可用时，刷新失败后的退避时间，避免每个请求都触发一次全量拉取
@@ -142,12 +142,18 @@ async function refreshCrossSeedData() {
   const instances = instanceModel.getAll().filter(i => i.enabled);
   const results = await Promise.all(instances.map(async inst => {
     try {
-      return { inst, torrents: await getFullTorrentsWithCache(inst) };
+      return { inst, torrents: await getFullTorrentsWithCache(inst), ok: true };
     } catch (e) {
       console.warn(`刷新辅种数据失败: ${inst.name}`, e);
-      return { inst, torrents: [] };
+      return { inst, torrents: [], ok: false };
     }
   }));
+
+  // 没有任何实例成功时抛错，避免把空列表当成功结果写入缓存、页面误显示"0 个唯一种子"
+  const successCount = results.filter(r => r.ok).length;
+  if (instances.length > 0 && successCount === 0) {
+    throw new Error('所有实例均无法获取种子数据');
+  }
 
   const groupMap = new Map();
   results.forEach(({ inst, torrents }) => {
@@ -182,8 +188,29 @@ async function refreshCrossSeedData() {
     });
   });
 
-  const list = [];
+  // 二次归并：名称 + 大小相同视为同一内容（辅种场景常见同名不同 hash 的重复种子）。
+  // 保留按 hash 分组的结果作为基础，再把 contentKey 相同的组合并成一条。
+  const contentMap = new Map();
   groupMap.forEach(group => {
+    const contentKey = `${String(group.name || '').trim().toLowerCase()}\u0000${group.size || 0}`;
+    if (!contentMap.has(contentKey)) {
+      contentMap.set(contentKey, {
+        uniqueKey: group.uniqueKey,
+        name: group.name,
+        size: group.size,
+        instances: [],
+        directorySet: new Set(),
+        hashCount: 0,
+      });
+    }
+    const merged = contentMap.get(contentKey);
+    merged.hashCount += 1;
+    merged.instances.push(...group.instances);
+    for (const d of group.directorySet) merged.directorySet.add(d);
+  });
+
+  const list = [];
+  contentMap.forEach(group => {
     const instanceIds = new Set(group.instances.map(i => i.instanceId));
     list.push({
       uniqueKey: group.uniqueKey,
@@ -191,7 +218,8 @@ async function refreshCrossSeedData() {
       size: group.size,
       instanceCount: instanceIds.size,
       directoryCount: group.directorySet.size || 1,
-      seedCount: instanceIds.size,
+      // 种子数 = 重复种子统计数：同名同大小合并前的种子条目数（不同 hash / 不同实例都算）
+      seedCount: group.hashCount,
       instances: group.instances,
       directories: [...group.directorySet],
     });
@@ -375,6 +403,7 @@ export const aggregateService = {
           crossSeedCache.data = list;
           crossSeedCache.total = list.length;
           crossSeedCache.timestamp = Date.now();
+          crossSeedCache.lastError = null;
         })
         .catch(e => {
           // 旧代次的失败不应给新代次种下退避窗口：失效后我们会立即重刷，
@@ -382,6 +411,7 @@ export const aggregateService = {
           if (generation !== cacheGeneration) return;
           console.warn('刷新辅种缓存失败', e);
           crossSeedCache.lastFailedAt = Date.now();
+          crossSeedCache.lastError = e.message || '刷新失败';
         })
         .finally(() => {
           // 同 getSummary：代次变化时不能跳过标志位清理，否则 refreshing 永久卡住
@@ -409,7 +439,14 @@ export const aggregateService = {
 
     const total = filtered.length;
     const start = (page - 1) * size;
-    return { items: filtered.slice(start, start + size), total, page, size };
+    // error 让前端区分"真的没有数据"与"刷新失败"，避免误显示"0 个唯一种子"
+    return {
+      items: filtered.slice(start, start + size),
+      total,
+      page,
+      size,
+      error: crossSeedCache.lastError,
+    };
   },
 
   invalidateInstanceCache(instanceId) {
@@ -422,6 +459,7 @@ export const aggregateService = {
     // cacheGeneration++ 只会丢弃在途刷新的结果，不会触发新一轮刷新，因此这里显式重置。
     crossSeedCache.timestamp = 0;
     crossSeedCache.lastFailedAt = 0;
+    crossSeedCache.lastError = null;
     // 在途刷新的代次已失效，其结果会被 .then 丢弃；同时释放标志位，让下一次请求
     // 立即启动新一轮刷新。旧刷新的 .finally 因 Promise 身份不再匹配，不会误清新标志。
     crossSeedCache.refreshing = false;
