@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node src/index.js",
     "start": "node src/index.js",
-    "test": "node --test tests/clients.test.js tests/instance.test.js tests/utils.test.js",
+    "test": "node --test tests/clients.test.js tests/instance.test.js tests/services.test.js tests/utils.test.js",
     "lint": "npm --prefix .. run lint",
     "build:frontend": "cd ../frontend && npm run build",
     "start:prod": "npm run build:frontend && node src/index.js"
