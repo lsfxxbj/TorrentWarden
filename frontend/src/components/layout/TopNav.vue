@@ -26,6 +26,17 @@
       </a>
       <a
         class="header-link"
+        href="https://gitee.com/rangyonglu/TorrentWarden"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Gitee 仓库"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+          <path d="M11.994 2.23c-5.39 0-9.76 4.37-9.76 9.76 0 4.81 3.49 8.8 8.08 9.6v-4.28c-.32.07-.65.1-1 .1-2.32 0-4.2-1.34-4.2-2.99 0-1.65 1.88-2.99 4.2-2.99h1.3v-1.42c0-1.01.87-1.83 1.94-1.83h1.4c1.07 0 1.94.82 1.94 1.83v1.42h1.3c2.32 0 4.2 1.34 4.2 2.99 0 1.65-1.88 2.99-4.2 2.99-.35 0-.68-.03-1-.1v4.28c4.59-.8 8.08-4.79 8.08-9.6 0-5.39-4.37-9.76-9.76-9.76z" />
+        </svg>
+      </a>
+      <a
+        class="header-link"
         href="mailto:hello@example.com"
         title="邮箱"
       >
