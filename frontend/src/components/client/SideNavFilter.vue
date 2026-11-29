@@ -212,6 +212,8 @@ function setAllAsDefault() {
   padding: 8px;
   box-sizing: border-box;
   overflow: hidden;
+  /* 纯白配色下显式给出与右侧表格的分界；折叠时随父级 width:0 一并被裁掉 */
+  border-right: 1px solid #e5e7eb;
 }
 .filter-collapse {
   flex: 1;

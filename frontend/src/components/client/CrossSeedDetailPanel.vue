@@ -155,7 +155,7 @@ function getProgressClass(progress) {
 <style scoped>
 .detail-panel {
   padding: 12px 16px;
-  background: #fafbfc;
+  background: #fff;
 }
 
 .detail-content {

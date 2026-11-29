@@ -20,7 +20,7 @@
   {
     "id": "64d79deb-9636-4983-a841-6e6d5b4714bc",
     "name": "totheglory",
-    "nickname": "",
+    "nickname": "听听歌",
     "iconUrl": "totheglory.ico",
     "domains": [
       "rot13:uggcf://gbgurtybel.vz"
@@ -31,53 +31,56 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 3,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "7c501ef2-cc3f-4d9c-908d-66d9103f9693",
     "name": "playlet",
-    "nickname": "",
+    "nickname": "短剧",
     "iconUrl": "playlet.ico",
     "domains": [
       "rot13:uggcf://cynlyrg.pp"
     ],
     "trackers": [
-      "rot13:uggcf://cynlyrg.pp"
+      "rot13:uggcf://cynlyrg.pp/naabhapr.cuc"
     ],
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 4,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "32ce8b9b-2610-4bed-b5ec-d4198c18d40a",
     "name": "hhanclub",
-    "nickname": "",
+    "nickname": "憨憨",
     "iconUrl": "hhanclub.ico",
     "domains": [
-      "rot13:uggcf://uunapyho.arg"
+      "rot13:uggcf://uunapyho.arg",
+      "rot13:uggcf://uuna.pyho"
     ],
     "trackers": [
-      "rot13:uggcf://genpxre.uunapyho.arg"
+      "rot13:uggcf://genpxre.uunapyho.arg",
+      "rot13:uggcf://genpxre.genpxresvyr.pbz",
+      "rot13:uggcf://genpxre.uuna.pyho"
     ],
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 5,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "076700bd-c305-45cf-88fe-311dd7c75b2c",
-    "name": "m-team",
-    "nickname": "",
+    "name": "mteam",
+    "nickname": "馒头",
     "iconUrl": "m_team.ico",
     "domains": [
-      "rot13:uggcf://z-grnz.pp"
+      "rot13:uggcf://xc.z-grnz.pp"
     ],
     "trackers": [
       "rot13:uggcf://genpxre.z-grnz.pp"
@@ -85,14 +88,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 6,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "c28e3a67-1fd6-40dc-98cd-6bb8bd21eb70",
     "name": "kamept",
-    "nickname": "",
+    "nickname": "龟站",
     "iconUrl": "kamept.ico",
     "domains": [
       "rot13:uggcf://xnzrcg.pbz",
@@ -105,14 +108,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 7,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "0732449e-64c0-4fb9-82fe-c654e75cbe8d",
-    "name": "et8",
-    "nickname": "",
+    "name": "TorrentCCF",
+    "nickname": "他吹吹风",
     "iconUrl": "et8.ico",
     "domains": [
       "rot13:uggcf://rg8.bet"
@@ -123,14 +126,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 8,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "79cf7ce8-e227-474c-a911-2e8eb941bf29",
     "name": "luckpt",
-    "nickname": "",
+    "nickname": "幸运",
     "iconUrl": "luckpt.ico",
     "domains": [
       "rot13:uggcf://yhpxcg.qr"
@@ -141,14 +144,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 9,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "ef6b5c52-fc04-4fab-8774-8980bc74b823",
     "name": "htpt",
-    "nickname": "",
+    "nickname": "海棠",
     "iconUrl": "htpt.ico",
     "domains": [
       "rot13:uggcf://ugcg.pp"
@@ -159,14 +162,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 11,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "9851272e-2f02-4a16-b823-4207f8cfb76f",
     "name": "52pt",
-    "nickname": "",
+    "nickname": "52",
     "iconUrl": "52pt.ico",
     "domains": [
       "rot13:uggcf://52cg.fvgr"
@@ -177,14 +180,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 12,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "5ecc4b84-95aa-4058-8225-1c5d8d9c52c1",
     "name": "pandapt",
-    "nickname": "",
+    "nickname": "熊猫",
     "iconUrl": "pandapt.ico",
     "domains": [
       "rot13:uggcf://cnaqncg.arg"
@@ -195,14 +198,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 13,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "703ebb5c-a14e-4bed-9fdd-2f61d27cb91e",
     "name": "13city",
-    "nickname": "",
+    "nickname": "13城",
     "iconUrl": "13city.ico",
     "domains": [
       "rot13:uggcf://13pvgl.bet"
@@ -213,14 +216,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 14,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "95e20091-559a-4264-9c9e-35ffb0a62377",
     "name": "nicept",
-    "nickname": "",
+    "nickname": "老师",
     "iconUrl": "nicept.ico",
     "domains": [
       "rot13:uggcf://avprcg.arg"
@@ -231,14 +234,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 15,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "5d159c34-86af-4b68-ab15-79e2b551c317",
     "name": "si-qi",
-    "nickname": "",
+    "nickname": "思齐",
     "iconUrl": "si_qi.ico",
     "domains": [
       "rot13:uggcf://fv-dv.klm"
@@ -249,14 +252,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 16,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "74693a4b-cc9c-4b01-b17b-d219c6528caa",
-    "name": "daydream",
-    "nickname": "",
+    "name": "U2",
+    "nickname": "动漫花园",
     "iconUrl": "daydream.ico",
     "domains": [
       "rot13:uggcf://h2.qzul.bet/"
@@ -267,14 +270,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 17,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "f0cf791c-1a40-4eaf-9565-7088893346e1",
-    "name": "hdkyl",
-    "nickname": "",
+    "name": "hdkylin",
+    "nickname": "麒麟",
     "iconUrl": "hdkyl.png",
     "domains": [
       "rot13:uggcf://jjj.uqxly.va"
@@ -285,14 +288,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 18,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "038cb1dd-28ab-48ed-98d2-9e2b88e1eeb1",
     "name": "pterclub",
-    "nickname": "",
+    "nickname": "猫站",
     "iconUrl": "pterclub.ico",
     "domains": [
       "rot13:uggcf://cgrepyho.arg"
@@ -303,14 +306,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 19,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "c4dfc7d7-ff45-4b76-8292-5a9f6899fe40",
     "name": "hdfans",
-    "nickname": "",
+    "nickname": "红豆饭",
     "iconUrl": "hdfans.ico",
     "domains": [
       "rot13:uggcf://uqsnaf.bet"
@@ -321,14 +324,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 20,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "6975c264-44ec-456e-97e6-47eab64e8b5e",
     "name": "qingwapt",
-    "nickname": "",
+    "nickname": "青蛙",
     "iconUrl": "qingwapt.ico",
     "domains": [
       "rot13:uggcf://dvatjncg.pbz"
@@ -339,14 +342,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 21,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "301bc704-7a6e-4420-86f8-b6a671895032",
     "name": "hdvideo",
-    "nickname": "",
+    "nickname": "高清视频",
     "iconUrl": "hdvideo.ico",
     "domains": [
       "rot13:uggcf://uqivqrb.gbc"
@@ -357,17 +360,17 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 22,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "dd0fd920-8303-4ffc-8a91-14eb904067e4",
     "name": "okpt",
-    "nickname": "",
+    "nickname": "尚可",
     "iconUrl": "okpt.ico",
     "domains": [
-      "rot13:uggcf://bxcg.arg"
+      "rot13:uggcf://jjj.bxcg.arg"
     ],
     "trackers": [
       "rot13:uggcf://jjj.bxcg.arg"
@@ -375,14 +378,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 23,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "101a7d63-ccca-4de6-9d84-9b1409402646",
-    "name": "gamegamept",
-    "nickname": "",
+    "name": "GGPT",
+    "nickname": "游戏2",
     "iconUrl": "gamegamept.ico",
     "domains": [
       "rot13:uggcf://tnzrtnzrcg.pbz"
@@ -393,14 +396,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 24,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "c1540d2a-f101-49a3-8efd-bc9fdb5e092b",
     "name": "hxpt",
-    "nickname": "",
+    "nickname": "好学",
     "iconUrl": "hxpt.ico",
     "domains": [
       "rot13:uggcf://ukcg.bet"
@@ -411,14 +414,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 25,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "f85acead-eaea-4be8-898a-a0aa535a5982",
-    "name": "x-anime",
-    "nickname": "",
+    "name": "xloli",
+    "nickname": "萝莉",
     "iconUrl": "x-anime.ico",
     "domains": [
       "rot13:uggcf://zhn.kybyv.pp/"
@@ -429,14 +432,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 26,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "7b30ca77-3537-4a53-88e1-2d4848bc5b95",
     "name": "upxin",
-    "nickname": "",
+    "nickname": "好多油",
     "iconUrl": "upxin.ico",
     "domains": [
       "rot13:uggcf://hckva.arg"
@@ -447,14 +450,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 27,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "1aaf4ef5-aeba-4935-a63b-7019f656acbf",
-    "name": "open",
-    "nickname": "",
+    "name": "opencd",
+    "nickname": "皇后",
     "iconUrl": "open.ico",
     "domains": [
       "rot13:uggcf://bcra.pq"
@@ -465,17 +468,18 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 28,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "3cf4d65e-321c-409f-84fe-24a369d28673",
-    "name": "0ff",
-    "nickname": "",
+    "name": "farmm",
+    "nickname": "农场",
     "iconUrl": "0ff.ico",
     "domains": [
-      "rot13:uggcf://0ss.pp"
+      "rot13:uggcf://cg.0ss.pp/",
+      "rot13:uggcf://snezz.pp/"
     ],
     "trackers": [
       "rot13:uggcf://genpxre.0ss.pp"
@@ -483,14 +487,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 29,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "6e73040b-d90a-4379-afb1-cc125c23a2d3",
     "name": "hdcity",
-    "nickname": "",
+    "nickname": "城市",
     "iconUrl": "hdcity.ico",
     "domains": [
       "rot13:uggcf://uqpvgl.yravgre.bet/"
@@ -501,14 +505,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 30,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "dab271c6-9403-4608-a697-9682587c7e1c",
     "name": "ourbits",
-    "nickname": "",
+    "nickname": "我堡",
     "iconUrl": "ourbits.ico",
     "domains": [
       "rot13:uggcf://bheovgf.pyho"
@@ -519,14 +523,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 31,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "19d605b6-ecb6-493f-96cc-f53a702fbaec",
     "name": "longpt",
-    "nickname": "",
+    "nickname": "龙",
     "iconUrl": "longpt.ico",
     "domains": [
       "rot13:uggcf://ybatcg.bet"
@@ -537,14 +541,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 32,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "9dadde3c-4ee0-4df9-b2d1-43a8986fb193",
     "name": "zmpt",
-    "nickname": "",
+    "nickname": "织梦",
     "iconUrl": "zmpt.ico",
     "domains": [
       "rot13:uggcf://mzcg.pp"
@@ -555,14 +559,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 33,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "0a3821c5-e6e0-4fea-9567-44c6b6db3e77",
     "name": "zimiao",
-    "nickname": "",
+    "nickname": "梓喵",
     "iconUrl": "zimiao.ico",
     "domains": [
       "rot13:uggcf://mvzvnb.vph",
@@ -575,14 +579,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 34,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "30c89b9d-3806-4297-bfb7-b19da5f1df93",
     "name": "springsunday",
-    "nickname": "",
+    "nickname": "不可说",
     "iconUrl": "springsunday.ico",
     "domains": [
       "rot13:uggcf://fcevatfhaqnl.arg"
@@ -593,17 +597,17 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 35,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "1cfbbcd4-6175-4046-ba4f-e9fe56408dbf",
-    "name": "anime-no-index",
-    "nickname": "",
+    "name": "monikadesign",
+    "nickname": "莫妮卡",
     "iconUrl": "anime_no_index.ico",
     "domains": [
-      "rot13:uggcf://navzr-ab-vaqrk.pbz"
+      "rot13:uggcf://zbavxnqrfvta.hx"
     ],
     "trackers": [
       "rot13:uggcf://navzr-ab-vaqrk.pbz"
@@ -611,14 +615,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 36,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "0617f445-c85b-48ac-aabc-62a1eec68aa3",
     "name": "novahd",
-    "nickname": "",
+    "nickname": "星云",
     "iconUrl": "novahd.ico",
     "domains": [
       "rot13:uggcf://abinuq.gbc"
@@ -629,14 +633,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 37,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "4637738a-d1b2-4542-aaa6-69dbc7cefe8e",
     "name": "audiences",
-    "nickname": "",
+    "nickname": "观众",
     "iconUrl": "audiences.ico",
     "domains": [
       "rot13:uggcf://nhqvraprf.zr"
@@ -647,14 +651,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 38,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "baa6007c-96cf-45eb-b4db-ceb50dbc84db",
     "name": "hdarea",
-    "nickname": "",
+    "nickname": "好大",
     "iconUrl": "hdarea.ico",
     "domains": [
       "rot13:uggcf://uqnern.pyho"
@@ -665,14 +669,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 39,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "2da94a0b-5343-4772-bfa4-cc1a8e9eba3c",
     "name": "haidan",
-    "nickname": "",
+    "nickname": "海胆",
     "iconUrl": "haidan.ico",
     "domains": [
       "rot13:uggcf://jjj.unvqna.pp/"
@@ -683,14 +687,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 40,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "75435531-dd90-46d9-b002-5acaec3f29e8",
     "name": "ptzone",
-    "nickname": "",
+    "nickname": "地带",
     "iconUrl": "ptzone.ico",
     "domains": [
       "rot13:uggcf://cgmbar.klm"
@@ -701,14 +705,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 41,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "877e1f63-03d1-4641-a13a-4a5d1cb03c76",
     "name": "hitpt",
-    "nickname": "",
+    "nickname": "百川",
     "iconUrl": "hitpt.ico",
     "domains": [
       "rot13:uggcf://uvgcg.pbz"
@@ -719,14 +723,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 42,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "1c2f9b69-e605-4175-9114-4de5a9a30b17",
     "name": "agsvpt",
-    "nickname": "",
+    "nickname": "末日",
     "iconUrl": "agsvpt.ico",
     "domains": [
       "rot13:uggcf://ntficg.pa"
@@ -737,14 +741,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 43,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "c994138c-2ce9-4f8d-bd28-63110be73376",
     "name": "jpopsuki",
-    "nickname": "",
+    "nickname": "鸡婆婆",
     "iconUrl": "jpopsuki.ico",
     "domains": [
       "rot13:uggcf://wcbcfhxv.rh"
@@ -755,14 +759,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 44,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "c8cc072c-9e91-45bc-a9ce-ad1e410549ca",
     "name": "reelflix",
-    "nickname": "",
+    "nickname": "影片汇",
     "iconUrl": "reelflix.ico",
     "domains": [
       "rot13:uggcf://errysyvk.pp"
@@ -773,14 +777,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 45,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "e4807c46-5aea-41dc-a628-895cb9ed9f3a",
     "name": "seedpool",
-    "nickname": "",
+    "nickname": "种子池",
     "iconUrl": "seedpool.ico",
     "domains": [
       "rot13:uggcf://frrqcbby.bet"
@@ -791,14 +795,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 46,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "198d60c5-79fd-4850-9139-93a0e9843c45",
     "name": "musopia",
-    "nickname": "",
+    "nickname": "音乐乌托邦",
     "iconUrl": "musopia.ico",
     "domains": [
       "rot13:uggcf://zhfbcvn.ivc"
@@ -809,14 +813,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 47,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "523c313e-20c0-48fb-a93b-d37020622162",
     "name": "hdsky",
-    "nickname": "",
+    "nickname": "天空",
     "iconUrl": "hdsky.ico",
     "domains": [
       "rot13:uggcf://uqfxl.zr"
@@ -827,14 +831,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 48,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "034700f0-ee35-452f-88dd-424a33b01c77",
     "name": "ubits",
-    "nickname": "",
+    "nickname": "你堡",
     "iconUrl": "ubits.ico",
     "domains": [
       "rot13:uggcf://hovgf.pyho"
@@ -845,14 +849,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 49,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "3df82299-7e37-45b8-b50d-2f2641fc6426",
     "name": "soulvoice",
-    "nickname": "",
+    "nickname": "铃音",
     "iconUrl": "soulvoice.ico",
     "domains": [
       "rot13:uggcf://fbhyibvpr.pyho"
@@ -863,14 +867,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 50,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "2b4a2afc-68a8-42f5-b4b3-a8ac1c6b3251",
     "name": "dubhe",
-    "nickname": "",
+    "nickname": "天枢",
     "iconUrl": "dubhe.ico",
     "domains": [
       "rot13:uggcf://qhour.fvgr"
@@ -881,14 +885,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 51,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "ec9d6531-2846-438e-9775-3738f634c062",
     "name": "btschool",
-    "nickname": "",
+    "nickname": "学校",
     "iconUrl": "btschool.ico",
     "domains": [
       "rot13:uggcf://ogfpubby.pyho"
@@ -899,14 +903,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 52,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "8f3c5ac6-ff5c-4437-9171-26ce84532c27",
     "name": "bilibili",
-    "nickname": "",
+    "nickname": "B站",
     "iconUrl": "bilibili.ico",
     "domains": [
       "rot13:uggcf://ovyvovyv.qbjaybnq"
@@ -917,14 +921,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 53,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "e23eb09a-c481-43c2-807b-723ed023196f",
     "name": "discfan",
-    "nickname": "",
+    "nickname": "碟粉",
     "iconUrl": "discfan.ico",
     "domains": [
       "rot13:uggcf://qvfpsna.arg"
@@ -935,14 +939,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 54,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "e2da0a8f-ed09-4e4c-91ce-738b12a76d1d",
-    "name": "hdts-announce",
-    "nickname": "",
+    "name": "hdtorrents",
+    "nickname": "核弹头",
     "iconUrl": "hdts-announce.ico",
     "domains": [
       "rot13:uggcf://uq-gbeeragf.bet/"
@@ -953,14 +957,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 55,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "52cb6b33-1101-4c46-b847-d94f11b4507e",
     "name": "hdclone",
-    "nickname": "",
+    "nickname": "克隆",
     "iconUrl": "hdclone.ico",
     "domains": [
       "rot13:uggcf://uqpybar.gbc"
@@ -971,14 +975,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 56,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "c087e9ed-9583-42ef-972b-9897a8c5c67e",
     "name": "njtupt",
-    "nickname": "",
+    "nickname": "浦园",
     "iconUrl": "njtupt.ico",
     "domains": [
       "rot13:uggcf://awghcg.gbc"
@@ -989,14 +993,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 57,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "dc9c54e3-e916-4f64-a450-9b65ccc9f674",
     "name": "tu88",
-    "nickname": "",
+    "nickname": "图吧",
     "iconUrl": "tu88.ico",
     "domains": [
       "rot13:uggcf://gh88.zra"
@@ -1007,14 +1011,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 58,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "91f3e267-5a3d-4c21-a49a-ce880f5bdfb0",
     "name": "cspt",
-    "nickname": "",
+    "nickname": "财神",
     "iconUrl": "cspt.ico",
     "domains": [
       "rot13:uggcf://pfcg.gbc"
@@ -1025,14 +1029,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 59,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "7d17056c-6424-4e8a-947d-cbdf9fccb4d5",
     "name": "carpt",
-    "nickname": "",
+    "nickname": "车站",
     "iconUrl": "carpt.ico",
     "domains": [
       "rot13:uggcf://pnecg.arg"
@@ -1043,14 +1047,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 60,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "af73283a-9074-40ed-920b-e62b38531211",
     "name": "ptfans",
-    "nickname": "",
+    "nickname": "粉丝",
     "iconUrl": "ptfans.ico",
     "domains": [
       "rot13:uggcf://cgsnaf.pp"
@@ -1061,14 +1065,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 61,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "6620f385-4956-4516-b1dc-d3a3212fbdff",
     "name": "hdhome",
-    "nickname": "",
+    "nickname": "家园",
     "iconUrl": "hdhome.ico",
     "domains": [
       "rot13:uggcf://uqubzr.bet"
@@ -1079,14 +1083,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 62,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "470f0857-57a7-4e07-aeac-8f89f02bfea7",
     "name": "lemonhd",
-    "nickname": "",
+    "nickname": "柠檬不甜",
     "iconUrl": "lemonhd.ico",
     "domains": [
       "rot13:uggcf://yrzbauq.arg"
@@ -1097,14 +1101,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 63,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "c4a22ae0-b384-4a4e-a0be-9907a8ca6333",
     "name": "eastgame",
-    "nickname": "",
+    "nickname": "吐鲁番",
     "iconUrl": "eastgame.ico",
     "domains": [
       "rot13:uggcf://rnfgtnzr.bet"
@@ -1115,17 +1119,17 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 64,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "6748b3ba-eb80-4461-94a4-17f5e3b67272",
     "name": "pthome",
-    "nickname": "",
+    "nickname": "铂金家",
     "iconUrl": "pthome.ico",
     "domains": [
-      "rot13:uggcf://cgubzr.bet"
+      "rot13:uggcf://cgubzr.arg/"
     ],
     "trackers": [
       "rot13:uggcf://g.cgubzr.bet"
@@ -1133,7 +1137,7 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 65,
     "createdAt": "2026-11-28 17:52:59"
   },
@@ -1151,14 +1155,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 66,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "56430308-20ba-482c-a46e-765903b83891",
     "name": "hdtime",
-    "nickname": "",
+    "nickname": "时间",
     "iconUrl": "hdtime.ico",
     "domains": [
       "rot13:uggcf://uqgvzr.bet"
@@ -1169,14 +1173,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 67,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "4ee4ab92-0322-45b3-bf27-79f0135a95b4",
     "name": "dstudio",
-    "nickname": "",
+    "nickname": "深度工作室",
     "iconUrl": "dstudio.ico",
     "domains": [
       "rot13:uggcf://qfghqvb.zr"
@@ -1187,14 +1191,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 68,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "9cbbfef5-c020-4587-88ae-9fc4da72aa12",
     "name": "ptchdbits",
-    "nickname": "",
+    "nickname": "岛",
     "iconUrl": "ptchdbits.ico",
     "domains": [
       "rot13:uggcf://cgpuqovgf.pb"
@@ -1205,17 +1209,17 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 69,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "5a35bbde-af24-4709-bdcc-974116a54a20",
     "name": "muxuege",
-    "nickname": "",
+    "nickname": "暮雪阁",
     "iconUrl": "muxuege.ico",
     "domains": [
-      "rot13:uggcf://zhkhrtr.bet"
+      "rot13:uggcf://cg.zhkhrtr.bet"
     ],
     "trackers": [
       "rot13:uggcf://cg.zhkhrtr.bet"
@@ -1223,14 +1227,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 70,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "d138f23b-7318-473c-86c6-62d93edd4740",
     "name": "rousi",
-    "nickname": "",
+    "nickname": "肉丝",
     "iconUrl": "rousi.ico",
     "domains": [
       "rot13:uggcf://ebhfv.ceb"
@@ -1241,14 +1245,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 71,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "28464a78-be18-4edc-ad5c-ecfdf01c2b09",
     "name": "52dic",
-    "nickname": "",
+    "nickname": "海豚",
     "iconUrl": "52dic.ico",
     "domains": [
       "rot13:uggcf://52qvp.ivc"
@@ -1259,14 +1263,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 72,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "d58cc9f0-7b3d-48a0-a0aa-8acefd1cefe3",
     "name": "sbpt",
-    "nickname": "",
+    "nickname": "傻逼",
     "iconUrl": "sbpt.ico",
     "domains": [
       "rot13:uggcf://focg.yvax"
@@ -1277,14 +1281,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 73,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "a98c2205-b015-4589-a87e-e070056bcb0e",
     "name": "shareisland",
-    "nickname": "",
+    "nickname": "分享岛",
     "iconUrl": "shareisland.ico",
     "domains": [
       "rot13:uggcf://funervfynaq.bet"
@@ -1295,14 +1299,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 74,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "2bf43e5a-55cf-421f-a746-c10d8062b56e",
     "name": "kufei",
-    "nickname": "",
+    "nickname": "库非",
     "iconUrl": "kufei.ico",
     "domains": [
       "rot13:uggcf://xhsrv.bet"
@@ -1313,7 +1317,7 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 75,
     "createdAt": "2026-11-28 17:52:59"
   },
@@ -1331,14 +1335,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 76,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "f3ac80a0-49c7-4fae-9505-362bfddd8881",
     "name": "xingtan",
-    "nickname": "",
+    "nickname": "杏坛",
     "iconUrl": "xingtan.ico",
     "domains": [
       "rot13:uggcf://kvatgna.bar"
@@ -1349,14 +1353,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 77,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "eb5bd20d-f959-4d09-976f-f54114196671",
     "name": "oshen",
-    "nickname": "",
+    "nickname": "奥申",
     "iconUrl": "oshen.ico",
     "domains": [
       "rot13:uggcf://bfura.jva"
@@ -1367,14 +1371,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 78,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "01e2dfe5-658c-4dc3-9c32-ece55798db90",
     "name": "sunnytk",
-    "nickname": "",
+    "nickname": "阳光",
     "iconUrl": "sunnytk.png",
     "domains": [
       "rot13:uggcf://fhaalcg.gbc/"
@@ -1385,14 +1389,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 79,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "baa089aa-daa8-4f07-bfd6-fb64b90cb218",
     "name": "darkpeers",
-    "nickname": "",
+    "nickname": "夜客",
     "iconUrl": "darkpeers.ico",
     "domains": [
       "rot13:uggcf://qnexcrref.bet"
@@ -1403,14 +1407,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 80,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "719d09ef-a364-491a-8ea4-dc6ba462e541",
     "name": "yemapt",
-    "nickname": "",
+    "nickname": "野马",
     "iconUrl": "yemapt.png",
     "domains": [
       "rot13:uggcf://jjj.lrzncg.bet/"
@@ -1421,14 +1425,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 81,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "694dc633-8f9c-4d8f-921d-1ce08e80835b",
     "name": "hdbao",
-    "nickname": "",
+    "nickname": "红豆包",
     "iconUrl": "hdbao.ico",
     "domains": [
       "rot13:uggcf://uqonb.pp"
@@ -1439,14 +1443,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 82,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "a74d11d1-4788-4ad1-a1ed-1c0c0978ae3c",
-    "name": "tokyo-manga",
-    "nickname": "",
+    "name": "tokyo",
+    "nickname": "东京",
     "iconUrl": "tokyo_manga.ico",
     "domains": [
       "rot13:uggcf://gbxlb-znatn.gbc"
@@ -1457,14 +1461,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 83,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "fb1c98fc-67d1-492a-9f31-5a1e8221ab27",
     "name": "tey",
-    "nickname": "",
+    "nickname": "太乙",
     "iconUrl": "tey.ico",
     "domains": [
       "rot13:uggcf://grl.pp"
@@ -1475,14 +1479,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 84,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "26457297-1ff8-4b40-a541-b7e56d3296df",
     "name": "wintersakura",
-    "nickname": "",
+    "nickname": "樱花",
     "iconUrl": "wintersakura.ico",
     "domains": [
       "rot13:uggcf://jvagrefnxhen.arg"
@@ -1493,17 +1497,17 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 85,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "7233213b-2ec9-423d-82fb-b60619d0f52b",
-    "name": "myaltbox",
+    "name": "GTK",
     "nickname": "",
     "iconUrl": "myaltbox.ico",
     "domains": [
-      "rot13:uggcf://zlnygobk.pbz"
+      "rot13:uggcf://g.zlnygobk.pbz"
     ],
     "trackers": [
       "rot13:uggcf://g.zlnygobk.pbz"
@@ -1511,14 +1515,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 86,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "72454f22-8cbc-4833-95e9-6a132a03d6a1",
     "name": "greatposterwall",
-    "nickname": "",
+    "nickname": "海豹",
     "iconUrl": "greatposterwall.ico",
     "domains": [
       "rot13:uggcf://terngcbfgrejnyy.pbz"
@@ -1529,14 +1533,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 87,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "68c015a0-1b35-4899-b128-dbfd6565ae37",
     "name": "keepfrds",
-    "nickname": "",
+    "nickname": "朋友",
     "iconUrl": "keepfrds.ico",
     "domains": [
       "rot13:uggcf://cg.xrrcseqf.pbz/"
@@ -1547,14 +1551,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 88,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "64db6b56-8eff-4d51-b62f-d3b020b34b21",
     "name": "aling",
-    "nickname": "",
+    "nickname": "阿玲",
     "iconUrl": "aling.ico",
     "domains": [
       "rot13:uggcf://nyvat.qr"
@@ -1565,14 +1569,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 89,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "1c972c8f-4efd-4abf-bf3a-d1b007f59c7e",
     "name": "ptskit",
-    "nickname": "",
+    "nickname": "拾刻",
     "iconUrl": "ptskit.ico",
     "domains": [
       "rot13:uggcf://cgfxvg.bet"
@@ -1583,14 +1587,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 90,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "d8d707cb-c37e-4226-a14b-50f2c057b565",
     "name": "baozi",
-    "nickname": "",
+    "nickname": "包子",
     "iconUrl": "baozi.ico",
     "domains": [
       "rot13:uggcf://c.g-onbmv.pp/"
@@ -1601,14 +1605,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 91,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "6da7618a-9e17-4a07-9baf-caf38cb506eb",
     "name": "ptcafe",
-    "nickname": "",
+    "nickname": "咖啡",
     "iconUrl": "ptcafe.ico",
     "domains": [
       "rot13:uggcf://cgpnsr.pyho"
@@ -1619,14 +1623,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 92,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "bacb0a3c-e51d-4888-9bd8-66e201d77afa",
     "name": "xingyungept",
-    "nickname": "",
+    "nickname": "星陨阁",
     "iconUrl": "xingyungept.ico",
     "domains": [
       "rot13:uggcf://cg.kvatlhatrcg.bet/"
@@ -1637,17 +1641,17 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 93,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "1723f79a-aed7-4ae4-8001-bd040f6a002b",
     "name": "vclib",
-    "nickname": "",
+    "nickname": "红魔馆",
     "iconUrl": "vclib.ico",
     "domains": [
-      "rot13:uggcf://ipyvo.bayvar"
+      "rot13:uggcf://cg.ipyvo.bayvar/"
     ],
     "trackers": [
       "rot13:uggcf://cg.ipyvo.bayvar"
@@ -1655,14 +1659,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 94,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "e491c5f6-5365-4c70-9e41-76cdff1a8436",
     "name": "xingwan",
-    "nickname": "",
+    "nickname": "星湾",
     "iconUrl": "xingwan.ico",
     "domains": [
       "rot13:uggcf://kvatjna.pp"
@@ -1673,14 +1677,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 95,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "dfc16620-83cb-46e2-89cd-1de61a94cc7b",
     "name": "1ptba",
-    "nickname": "",
+    "nickname": "壹吧",
     "iconUrl": "1ptba.ico",
     "domains": [
       "rot13:uggcf://1cgon.pbz"
@@ -1691,14 +1695,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 96,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "5dc7acfb-754a-4fa7-8570-38261a04dab5",
     "name": "zhuque",
-    "nickname": "",
+    "nickname": "朱雀",
     "iconUrl": "zhuque.png",
     "domains": [
       "rot13:uggcf://muhdhr.va"
@@ -1709,14 +1713,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 97,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "532af867-c4aa-4c22-9fca-e88948713fbd",
     "name": "cyanbug",
-    "nickname": "",
+    "nickname": "大青虫",
     "iconUrl": "cyanbug.ico",
     "domains": [
       "rot13:uggcf://plnaoht.arg"
@@ -1727,14 +1731,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 98,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "e5f8941e-30be-49c3-b1ed-9ce24eb6ee14",
-    "name": "ptl",
-    "nickname": "",
+    "name": "ptlgs",
+    "nickname": "劳改所",
     "iconUrl": "ptl.ico",
     "domains": [
       "rot13:uggcf://cgy.tf"
@@ -1745,14 +1749,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 99,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "e8248044-8618-4817-a4c2-107b7529fcce",
-    "name": "cc",
-    "nickname": "",
+    "name": "mypt",
+    "nickname": "我的pt",
     "iconUrl": "cc.ico",
     "domains": [
       "rot13:uggcf://pp.zlcg.pp"
@@ -1763,14 +1767,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 100,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "304ef97a-bece-4fde-8952-035c51ec261b",
     "name": "duckboobee",
-    "nickname": "",
+    "nickname": "三月传媒",
     "iconUrl": "duckboobee.ico",
     "domains": [
       "rot13:uggcf://qhpxobborr.bet"
@@ -1781,14 +1785,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 101,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "ed35db09-dad4-4ab3-92e7-5b5e7c33c1c4",
     "name": "lajidui",
-    "nickname": "",
+    "nickname": "垃圾堆",
     "iconUrl": "lajidui.ico",
     "domains": [
       "rot13:uggcf://ynwvqhv.gbc"
@@ -1799,14 +1803,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 102,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "48288c1a-5ac8-443e-90e3-0542a309683b",
     "name": "cangbao",
-    "nickname": "",
+    "nickname": "藏宝阁",
     "iconUrl": "cangbao.ico",
     "domains": [
       "rot13:uggcf://pnatonb.tr"
@@ -1817,14 +1821,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 103,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "e5788d9f-b4d8-4780-b22f-0801d40abe19",
     "name": "dragonhd",
-    "nickname": "",
+    "nickname": "龍之家",
     "iconUrl": "dragonhd.ico",
     "domains": [
       "rot13:uggcf://qentbauq.klm"
@@ -1835,14 +1839,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 104,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "6fc1e75a-3ded-47e2-9b1d-11c4624aa3e6",
     "name": "crabpt",
-    "nickname": "",
+    "nickname": "蟹黄堡",
     "iconUrl": "crabpt.ico",
     "domains": [
       "rot13:uggcf://penocg.ivc"
@@ -1853,14 +1857,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 105,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "6264545e-50a9-497e-be1b-e59e97dc235b",
     "name": "sewerpt",
-    "nickname": "",
+    "nickname": "下水道",
     "iconUrl": "sewerpt.ico",
     "domains": [
       "rot13:uggcf://frjrecg.pbz"
@@ -1871,14 +1875,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 106,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "19c8412e-20e6-4d70-9b14-081713ca2252",
     "name": "uhddolby",
-    "nickname": "",
+    "nickname": "杜比",
     "iconUrl": "uhddolby.ico",
     "domains": [
       "rot13:uggcf://huqqbyol.pbz"
@@ -1889,14 +1893,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 107,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "391133e9-0287-41fe-bde7-c042d762a868",
     "name": "ptsbao",
-    "nickname": "",
+    "nickname": "骚包",
     "iconUrl": "ptsbao.ico",
     "domains": [
       "rot13:uggcf://cgfonb.pyho"
@@ -1907,14 +1911,14 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 108,
     "createdAt": "2026-11-28 17:52:59"
   },
   {
     "id": "6bfa96f9-9288-4cbb-9a1e-9953a4151002",
     "name": "piggo",
-    "nickname": "",
+    "nickname": "猪",
     "iconUrl": "piggo.ico",
     "domains": [
       "rot13:uggcf://cvttb.zr"
@@ -1925,7 +1929,7 @@
     "openDate": "",
     "closeDate": "",
     "online": true,
-    "owned": false,
+    "owned": true,
     "sortOrder": 109,
     "createdAt": "2026-11-28 17:52:59"
   }

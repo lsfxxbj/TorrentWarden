@@ -10,6 +10,7 @@
       :data="torrentsStore.pagedList"
       v-loading="torrentsStore.initialLoading"
       row-key="uniqueKey"
+      height="100%"
       border
       reserve-selection
       :header-cell-class-name="headerCellClassName"
@@ -63,10 +64,9 @@
         </el-table-column>
       </template>
       <template #empty>
-        <el-empty
-          :description="torrentsStore.filterType !== 'all' || torrentsStore.searchQuery ? '当前筛选条件下暂无种子' : '暂无种子数据'"
-          :image-size="80"
-        />
+        <div class="table-empty">
+          {{ torrentsStore.filterType !== 'all' || torrentsStore.searchQuery ? '当前筛选条件下暂无种子' : '暂无种子数据' }}
+        </div>
       </template>
     </el-table>
 
@@ -408,6 +408,14 @@ function copyMagnet(row) {
 }
 .refresh-indicator .el-icon {
   font-size: 14px;
+}
+/* 纯文字空状态，不使用 Element Plus 默认插画 */
+.table-empty {
+  padding: 24px 0;
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
 }
 .progress-bar {
   position: relative;

@@ -143,7 +143,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background: #f1f5f9;
+  background: #fff;
 }
 
 /* 主内容区 */

@@ -67,7 +67,7 @@
   height: 100%;
   overflow-y: auto;
   padding: 56px 24px;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  background: #fff;
   box-sizing: border-box;
 }
 

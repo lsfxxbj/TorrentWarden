@@ -190,3 +190,73 @@ test('Transmission: 标签查询只读轻量字段，改名/删除按结果分�
     server.close();
   }
 });
+
+test('qBittorrent: 204 空响应 + SID Cookie 也应判定登录成功', async () => {
+  let loginCount = 0;
+  const cookies = [];
+  const { server, port } = await startServer(async (req, res) => {
+    await readBody(req);
+    if (req.url === '/api/v2/auth/login') {
+      loginCount++;
+      res.writeHead(204, { 'Set-Cookie': 'QBT_SID_8080=abc123; HttpOnly; path=/' });
+      res.end();
+    } else if (req.url === '/api/v2/app/version') {
+      cookies.push(req.headers.cookie || '');
+      res.writeHead(200);
+      res.end('5.3.0');
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    assert.equal(await client.getVersion(), '5.3.0');
+    assert.equal(loginCount, 1, '只需登录一次');
+    assert.ok(cookies[0].includes('QBT_SID_8080=abc123'), '后续请求必须携带 SID Cookie');
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 登录失败响应不应被误判为成功', async () => {
+  const { server, port } = await startServer(async (req, res) => {
+    await readBody(req);
+    res.writeHead(200);
+    res.end('Fails.');
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    await assert.rejects(() => client.getVersion(), /登录失败/);
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 每次请求使用独立连接，避免同连接二次请求被拒', async () => {
+  const sockets = [];
+  const { server, port } = await startServer(async (req, res) => {
+    await readBody(req);
+    sockets.push(req.socket);
+    if (req.url === '/api/v2/auth/login') {
+      res.writeHead(204, { 'Set-Cookie': 'SID=abc; path=/' });
+      res.end();
+    } else {
+      res.writeHead(200);
+      res.end('5.3.0');
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    assert.equal(await client.getVersion(), '5.3.0'); // login + version
+    assert.equal(await client.getVersion(), '5.3.0'); // 复用会话，只发 version
+    assert.equal(sockets.length, 3);
+    assert.notEqual(sockets[0], sockets[1], 'login 与后续请求不能复用同一 TCP 连接');
+    assert.notEqual(sockets[1], sockets[2], '连续请求之间不能复用同一 TCP 连接');
+  } finally {
+    server.close();
+  }
+});

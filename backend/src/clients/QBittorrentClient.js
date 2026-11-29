@@ -1,4 +1,5 @@
 import axios from 'axios';
+import http from 'node:http';
 import FormData from 'form-data';
 import { mapWithConcurrency } from '../utils/concurrency.js';
 
@@ -16,7 +17,14 @@ export default class QBittorrentClient {
     this.syncQueue = Promise.resolve(); // 串行队列，保证 rid 安全
     const scheme = config.useSSL ? 'https' : 'http';
     this.baseURL = `${scheme}://${config.host}:${config.port}${config.urlBase || ''}`;
-    this.http = axios.create({ baseURL: this.baseURL, timeout: config.timeout || 10000 });
+    // 部分 qBittorrent 版本 / 反向代理会在同一 keep-alive 连接的第二个请求上返回
+    // 404 "Not Found"（首个 login 204，随后的 version / torrents 全部失败）。
+    // 关闭连接池让每个请求使用独立连接即可规避；局域网内新建 TCP 的开销可忽略。
+    this.http = axios.create({
+      baseURL: this.baseURL,
+      timeout: config.timeout || 10000,
+      httpAgent: new http.Agent({ keepAlive: false }),
+    });
   }
 
   async login() {
@@ -24,9 +32,15 @@ export default class QBittorrentClient {
       username: this.config.username,
       password: this.config.password,
     }));
-    if (res.data !== 'Ok.') throw new Error('qBittorrent 登录失败');
     const setCookie = res.headers['set-cookie'];
-    this.cookie = setCookie ? setCookie.map(c => c.split(';')[0]).join('; ') : '';
+    const sid = setCookie ? setCookie.map(c => c.split(';')[0]).join('; ') : '';
+    const body = typeof res.data === 'string' ? res.data.trim() : '';
+    // qBittorrent 4.x 返回 200 "Ok."；5.x 及部分反向代理返回 204 No Content（空 body）。
+    // 两者都以 Set-Cookie 里的 SID 作为会话凭据，因此不能只看响应体是否为 'Ok.'。
+    // 保留 "Ok." 分支以兼容免认证 / 不回传 Cookie 的旧部署；明确拒绝 Fails. 与空会话。
+    const accepted = body === 'Ok.' || (body === '' && sid !== '');
+    if (!accepted) throw new Error('qBittorrent 登录失败（凭据无效或未返回会话 Cookie）');
+    this.cookie = sid;
   }
 
   async ensureLoggedIn() {

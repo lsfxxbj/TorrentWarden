@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: #f1f5f9;
+  background: #fff;
   overflow: hidden;
 }
 

@@ -47,22 +47,22 @@
     <el-tabs v-model="activeTab" type="border-card" class="detail-tabs" @tab-click="handleTabClick">
       <el-tab-pane label="概览" name="overview" lazy>
         <OverviewList v-if="torrent" :torrent="torrent" />
-        <el-empty v-else description="请选择一个任务" :image-size="60" />
+        <div v-else class="detail-empty">请选择一个任务</div>
       </el-tab-pane>
 
       <el-tab-pane label="内容" name="files" lazy>
         <FileList v-if="torrent" :instance-id="torrent.instanceId" :hash="torrent.hash" />
-        <el-empty v-else description="请选择一个任务" :image-size="60" />
+        <div v-else class="detail-empty">请选择一个任务</div>
       </el-tab-pane>
 
       <el-tab-pane label="服务器" name="trackers" lazy>
         <TrackerList v-if="torrent" :instance-id="torrent.instanceId" :hash="torrent.hash" />
-        <el-empty v-else description="请选择一个任务" :image-size="60" />
+        <div v-else class="detail-empty">请选择一个任务</div>
       </el-tab-pane>
 
       <el-tab-pane label="用户" name="peers" lazy>
         <PeerList v-if="torrent" :instance-id="torrent.instanceId" :hash="torrent.hash" />
-        <el-empty v-else description="请选择一个任务" :image-size="60" />
+        <div v-else class="detail-empty">请选择一个任务</div>
       </el-tab-pane>
     </el-tabs>
   </div>
@@ -151,7 +151,7 @@ function goToPage() {
   align-items: center;
   justify-content: space-between;
   padding: 2px;
-  background: #f5f7fa;
+  background: #fff;
   border-bottom: 1px solid #e5e7eb;
   flex-shrink: 0;
   gap: 8px;
@@ -173,6 +173,16 @@ function goToPage() {
   font-size: 13px;
   color: #64748b;
   white-space: nowrap;
+}
+/* 纯文字空状态，不使用 Element Plus 默认插画 */
+.detail-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 80px;
+  color: #94a3b8;
+  font-size: 14px;
 }
 .torrent-detail-panel.collapsed .detail-tabs :deep(.el-tabs__content) {
   display: none;

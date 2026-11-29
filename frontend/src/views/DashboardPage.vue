@@ -328,7 +328,7 @@ onBeforeUnmount(() => {
   height: 100%;
   overflow-y: auto;
   padding: 16px;
-  background: #f1f5f9;
+  background: #fff;
   box-sizing: border-box;
 }
 

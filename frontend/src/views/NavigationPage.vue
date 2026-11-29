@@ -121,7 +121,7 @@ onMounted(loadData);
 .navigation-page {
   height: 100%;
   padding: 20px;
-  background: #f1f5f9;
+  background: #fff;
   box-sizing: border-box;
   overflow-y: auto;
 }

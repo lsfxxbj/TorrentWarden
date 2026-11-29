@@ -36,17 +36,24 @@ function handleNavSelect(index) {
 
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
-html, body, #app { height: 100%; }
+/* 显式声明浅色配色并统一根级底色，避免系统深色模式下露出浏览器默认底 */
+html { color-scheme: light; }
+/* 覆盖 Element Plus 默认浅灰：页面级底色与 tabs 头部统一纯白 */
+:root { --el-bg-color-page: #fff !important; }
+.el-tabs__header { background-color: #fff !important; }
+html, body, #app { height: 100%; background-color: #fff; }
 
 .app-container {
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  background-color: #fff;
 }
 
 .content {
   flex: 1;
   overflow: hidden;
+  background-color: #fff;
 }
 </style>
