@@ -92,6 +92,23 @@ function getHostname(domain) {
   }
 }
 
+// 导入合并用的归一化 key：去首尾空白、忽略大小写与末尾斜杠
+function compareKey(value) {
+  return String(value || '').trim().toLowerCase().replace(/\/+$/, '');
+}
+
+function mergeUnique(existing, incoming) {
+  const result = Array.isArray(existing) ? [...existing] : [];
+  const seen = new Set(result.map(compareKey).filter(Boolean));
+  for (const value of Array.isArray(incoming) ? incoming : []) {
+    const key = compareKey(value);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(value);
+  }
+  return result;
+}
+
 // 从配置读取时解码：应用内部（统计匹配、图标下载、前端展示）始终使用明文
 function decodeItem(item, index) {
   let domains = decodeField(item.domains);
@@ -349,6 +366,88 @@ const navigationModel = {
       }
     }
     return withIconFile(updated);
+  },
+  // 批量导入：按「名称/昵称/域名/tracker 任一匹配」识别同一站点；
+  // 匹配项覆盖标量字段，域名与 tracker 去重合并；未匹配项作为新站点追加。
+  async importItems(rawItems) {
+    const incoming = (Array.isArray(rawItems) ? rawItems : [])
+      .map((item, index) => ({
+        ...decodeItem(item, index),
+        // decodeItem 会给缺失字段补默认值，这里记录原始输入是否真的提供了该字段
+        _provided: {
+          nickname: item.nickname !== undefined,
+          openDate: item.openDate !== undefined,
+          closeDate: item.closeDate !== undefined,
+          online: item.online !== undefined,
+          owned: item.owned !== undefined,
+          iconUrl: item.iconUrl !== undefined,
+        },
+      }))
+      .filter(item => item.name);
+    const existing = [...navigationItems];
+    const usedIds = new Set();
+    const merged = [];
+    let matched = 0;
+    let added = 0;
+    let maxSortOrder = existing.reduce((max, item) => Math.max(max, item.sortOrder || 0), 0);
+
+    for (const inc of incoming) {
+      const index = existing.findIndex((item, i) => {
+        if (usedIds.has(item.id)) return false;
+        if (inc.name && item.name === inc.name) return true;
+        if (inc.nickname && item.nickname && item.nickname === inc.nickname) return true;
+        if (inc.domains.some(d => item.domains.some(x => compareKey(x) === compareKey(d)))) return true;
+        return inc.trackers.some(t => item.trackers.some(x => compareKey(x) === compareKey(t)));
+      });
+
+      if (index === -1) {
+        maxSortOrder += 1;
+        const newItem = { ...inc };
+        delete newItem._provided;
+        merged.push({
+          ...newItem,
+          id: crypto.randomUUID(),
+          sortOrder: maxSortOrder,
+          createdAt: newItem.createdAt || new Date().toISOString().replace('T', ' ').substring(0, 19),
+        });
+        added += 1;
+        continue;
+      }
+
+      matched += 1;
+      const old = existing[index];
+      usedIds.add(old.id);
+      merged.push({
+        ...old,
+        name: inc.name || old.name,
+        nickname: inc._provided.nickname ? inc.nickname : old.nickname,
+        domains: mergeUnique(old.domains, inc.domains),
+        trackers: mergeUnique(old.trackers, inc.trackers),
+        openDate: inc._provided.openDate ? inc.openDate : old.openDate,
+        closeDate: inc._provided.closeDate ? inc.closeDate : old.closeDate,
+        online: inc._provided.online ? inc.online : old.online,
+        owned: inc._provided.owned ? inc.owned : old.owned,
+        iconUrl: inc._provided.iconUrl ? inc.iconUrl : old.iconUrl,
+      });
+    }
+
+    // 未被匹配到的原有站点保持不变
+    for (const item of existing) {
+      if (!usedIds.has(item.id)) merged.push(item);
+    }
+
+    navigationItems = merged;
+    await saveNavigation();
+    // 新增/改名/改图标路径的项会自动按新配置下载图标，本地已有的不会重复下载
+    await syncRemoteIcons();
+    return {
+      items: [...navigationItems]
+        .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+        .map(withIconFile),
+      matched,
+      added,
+      total: navigationItems.length,
+    };
   },
   async delete(id) {
     const index = navigationItems.findIndex(item => item.id === id);

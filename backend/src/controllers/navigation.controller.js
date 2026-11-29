@@ -74,6 +74,43 @@ export const updateNavigation = asyncHandler(async (req, res) => {
   res.json(updated);
 });
 
+// 兼容纯数组配置、导出数据包装对象（config/items/data/navigation）以及原始 navigation.json
+export function extractImportItems(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== 'object') return null;
+  for (const key of ['config', 'items', 'data', 'navigation']) {
+    if (Array.isArray(payload[key])) return payload[key];
+  }
+  return null;
+}
+
+export function validateImportItems(items) {
+  if (!Array.isArray(items) || items.length === 0) return '导入内容必须是非空 JSON 数组或包含 config/items/data 的对象';
+  for (const [index, item] of items.entries()) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return `第 ${index + 1} 项必须是对象`;
+    if (typeof item.name !== 'string' || !item.name.trim()) return `第 ${index + 1} 项缺少名称`;
+    for (const key of ['domains', 'trackers']) {
+      if (item[key] !== undefined && (!Array.isArray(item[key]) || item[key].some(v => typeof v !== 'string'))) {
+        return `第 ${index + 1} 项的 ${key} 必须是字符串数组`;
+      }
+    }
+    for (const key of ['openDate', 'closeDate']) {
+      if (item[key] !== undefined && typeof item[key] !== 'string') return `第 ${index + 1} 项的 ${key} 必须是字符串`;
+    }
+    for (const key of ['online', 'owned']) {
+      if (item[key] !== undefined && typeof item[key] !== 'boolean') return `第 ${index + 1} 项的 ${key} 必须是布尔值`;
+    }
+  }
+  return null;
+}
+
+export const importNavigation = asyncHandler(async (req, res) => {
+  const items = extractImportItems(req.body);
+  const error = validateImportItems(items);
+  if (error) throw Object.assign(new Error(error), { status: 400 });
+  res.json(await navigationModel.importItems(items));
+});
+
 export const deleteNavigation = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const success = await navigationModel.delete(id);

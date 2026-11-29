@@ -25,8 +25,12 @@
         </div>
         <span class="card-nickname">{{ item.nickname || '\u00A0' }}</span>
       </div>
-      <el-icon v-if="editMode" class="edit-hint" title="点击编辑"><EditPen /></el-icon>
-      <span v-else class="status-dot" :class="item.online ? 'online' : 'offline'"></span>
+      <!-- 固定尺寸的状态区：模式切换时只换内容，不改变卡片头部的宽度/高度 -->
+      <span class="card-state">
+        <el-icon v-if="editMode" class="edit-hint" title="点击编辑"><EditPen /></el-icon>
+        <el-icon v-else-if="exportMode" class="export-hint" title="点击导出配置"><Download /></el-icon>
+        <span v-else class="status-dot" :class="item.online ? 'online' : 'offline'"></span>
+      </span>
     </div>
 
     <!-- 日期行：开站日期（左） 关站日期（右） -->
@@ -59,7 +63,7 @@
 </template>
 
 <script setup>
-import { StarFilled, EditPen } from '@element-plus/icons-vue';
+import { StarFilled, EditPen, Download } from '@element-plus/icons-vue';
 import { formatSize } from '../../utils/format';
 import { ref } from 'vue';
 
@@ -73,6 +77,10 @@ defineProps({
     required: true,
   },
   editMode: {
+    type: Boolean,
+    default: false,
+  },
+  exportMode: {
     type: Boolean,
     default: false,
   },
@@ -188,6 +196,15 @@ function formatAverageDays(item) {
   flex-shrink: 0;
 }
 
+.card-state {
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .status-dot {
   width: 10px;
   height: 10px;
@@ -200,6 +217,12 @@ function formatAverageDays(item) {
 
 .edit-hint {
   color: #e6a23c;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.export-hint {
+  color: #67c23a;
   font-size: 16px;
   flex-shrink: 0;
 }

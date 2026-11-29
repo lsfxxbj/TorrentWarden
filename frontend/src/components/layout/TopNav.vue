@@ -60,7 +60,7 @@
       </a>
       <a
         class="header-link"
-        href="mailto:hello@example.com"
+        href="mailto:lsfxxbj@qq.com"
         title="邮箱"
       >
         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
@@ -69,7 +69,7 @@
       </a>
       <a
         class="header-link"
-        href="https://t.me/example"
+        href="https://t.me/+4JMf5wEz8TIwNGE1"
         target="_blank"
         rel="noopener noreferrer"
         title="Telegram"

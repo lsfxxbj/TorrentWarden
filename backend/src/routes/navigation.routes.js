@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getNavigation,
   createNavigation,
+  importNavigation,
   updateNavigation,
   deleteNavigation,
   refreshStats,
@@ -11,6 +12,7 @@ const router = Router();
 
 router.get('/', getNavigation);
 router.post('/', createNavigation);
+router.post('/import', importNavigation);
 router.put('/:id', updateNavigation);
 router.delete('/:id', deleteNavigation);
 router.post('/refresh-stats', refreshStats);
