@@ -99,7 +99,7 @@ cd frontend
 npm test               # 前端 Vitest 单元测试（api / store 层）
 ```
 
-根目录 `npm test` 会依次执行后端与前端测试。在 `backend/` 或 `frontend/` 目录内执行 `npm run lint` 也会转发到根目录的同一套配置。
+根目录 `npm test` 会依次执行后端与前端测试，`npm run test:coverage` 会分别用 Node 内置覆盖率与 Vitest v8 输出覆盖率（产物写入 `frontend/coverage/`，已 gitignore）。在 `backend/` 或 `frontend/` 目录内执行 `npm run lint` 也会转发到根目录的同一套配置。
 
 ### 前端按需引入约定
 

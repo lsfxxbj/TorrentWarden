@@ -13,6 +13,9 @@ backend/data/
 .env
 docker-data/
 
+# 测试覆盖率产物
+coverage/
+
 # 运行时 / 系统文件
 *.log
 .DS_Store

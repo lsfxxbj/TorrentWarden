@@ -6,6 +6,7 @@
   "description": "Workspace-level lint entry for backend and frontend (no runtime dependencies)",
   "scripts": {
     "test": "npm test --prefix backend && npm test --prefix frontend",
+    "test:coverage": "npm run test:coverage --prefix backend && npm run test:coverage --prefix frontend",
     "lint": "eslint eslint.config.js backend/src backend/tests frontend/src frontend/tests frontend/vite.config.js frontend/vitest.config.js"
   },
   "devDependencies": {
