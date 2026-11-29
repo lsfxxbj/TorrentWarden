@@ -268,6 +268,20 @@ function parseParams(body) {
   return new URLSearchParams(Buffer.isBuffer(body) ? body.toString() : body);
 }
 
+function sendJson(res, data, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(data));
+}
+
+function qbLogin(req, res) {
+  if (req.url.split('?')[0] === '/api/v2/auth/login') {
+    res.writeHead(204, { 'Set-Cookie': 'SID=abc; path=/' });
+    res.end();
+    return true;
+  }
+  return false;
+}
+
 test('qBittorrent 5.x：标签/限速/Tracker 参数名与优先级映射', async () => {
   const calls = [];
   const { server, port } = await startServer(async (req, res) => {
@@ -424,4 +438,254 @@ test('参数校验失败应带 400 状态，而不是落到 500', async () => {
     () => torrentService.setTorrentLimits('instance', TEST_HASH, -1, 0),
     err => err.status === 400,
   );
+});
+
+test('qBittorrent: 增量同步推进 rid、上报 removed，失败后队列可恢复', async () => {
+  const rids = [];
+  let failedOnce = false;
+  const { server, port } = await startServer(async (req, res) => {
+    await readBody(req);
+    if (qbLogin(req, res)) return;
+    if (req.url.startsWith('/api/v2/sync/maindata')) {
+      const rid = Number(new URL(req.url, 'http://localhost').searchParams.get('rid'));
+      rids.push(rid);
+      if (rid === 0) {
+        sendJson(res, { rid: 5, full_update: true, torrents: { [TEST_HASH]: {} }, torrents_removed: ['old-1'] });
+      } else if (rid === 5) {
+        sendJson(res, { rid: 6, torrents: { ['b'.repeat(40)]: {} }, torrents_removed: [] });
+      } else if (rid === 6 && !failedOnce) {
+        failedOnce = true;
+        res.writeHead(500);
+        res.end('temporary failure');
+      } else {
+        sendJson(res, { rid: 7, torrents: {} });
+      }
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    const first = await client.getSyncMainData();
+    assert.equal(first.fullSync, true);
+    assert.deepEqual(first.changedHashes, [TEST_HASH]);
+    assert.deepEqual(first.removedHashes, ['old-1']);
+
+    const second = await client.getSyncMainData();
+    assert.equal(second.fullSync, false);
+    assert.deepEqual(second.changedHashes, ['b'.repeat(40)]);
+    assert.deepEqual(rids, [0, 5], '第二次请求必须带上服务端返回的 rid');
+
+    await assert.rejects(() => client.getSyncMainData(), /500/);
+    const fourth = await client.getSyncMainData();
+    assert.deepEqual(fourth, { fullSync: false, changedHashes: [], removedHashes: [] });
+    assert.deepEqual(rids, [0, 5, 6, 6], '失败不应推进 rid，下一次仍用旧游标');
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: Tracker/Peer 详情映射', async () => {
+  const { server, port } = await startServer(async (req, res) => {
+    await readBody(req);
+    if (qbLogin(req, res)) return;
+    if (req.url.startsWith('/api/v2/torrents/trackers')) {
+      sendJson(res, [
+        { tier: 0, url: 'http://t/announce', status: 1, num_seeds: 2, num_peers: 3, num_downloaded: 4 },
+        { tier: 1, url: 'http://t2/announce', status: 2 },
+        { tier: 2, url: 'http://t3/announce', status: 3 },
+        { tier: 3, url: 'http://t4/announce', status: 4 },
+        { tier: 4, url: 'http://t5/announce', status: 99 },
+      ]);
+    } else if (req.url.startsWith('/api/v2/sync/torrentPeers')) {
+      sendJson(res, { peers: {
+        '192.168.1.9:6881': { port: 6881, client: 'qBittorrent/5.3.0', progress: 0.5, dl_speed: 100, up_speed: 20, country: 'CN', country_code: 'cn', encrypted: true, connection: 'I', downloaded: 10, uploaded: 5 },
+        '2001:db8::1:6882': { port: 0, client: 'T', connection: 'O' },
+      } });
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    const trackers = await client.getTrackers(TEST_HASH);
+    assert.deepEqual(trackers.map(t => t.status), ['未联系', '工作中', '更新中', '未工作', '未知']);
+    assert.equal(trackers[0].seeds, 2);
+    assert.equal(trackers[0].peers, 3);
+    assert.equal(trackers[0].downloaded, 4);
+
+    const peers = await client.getPeers(TEST_HASH);
+    assert.equal(peers[0].ip, '192.168.1.9');
+    assert.equal(peers[0].port, 6881);
+    assert.equal(peers[0].isIncoming, true);
+    assert.equal(peers[0].isEncrypted, true);
+    assert.equal(peers[1].ip, '2001:db8::1', 'IPv6 peer 的端口应从最后一个冒号拆分');
+    assert.equal(peers[1].port, 6882);
+    assert.equal(peers[1].isIncoming, false);
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 种子状态与错误码映射覆盖各分支', () => {
+  const client = new QBittorrentClient(qbConfig(1));
+  const mapped = state => client.mapTorrent({ hash: TEST_HASH, name: 't', state, progress: 0 });
+  assert.equal(mapped('pausedUP').status, 'stopped');
+  assert.equal(mapped('stoppedDL').status, 'stopped');
+  assert.equal(mapped('stoppedUP').stopped, true);
+  assert.equal(mapped('checkingDL').status, 'checking');
+  assert.equal(mapped('checkingDL').checking, true);
+  assert.equal(mapped('error').status, 'error');
+  assert.equal(mapped('missingFiles').error, 1);
+  assert.equal(mapped('missingFiles').errorString, 'Missing files');
+  assert.equal(mapped('downloading').status, 'downloading');
+  assert.equal(mapped('metadl').status, 'downloading');
+  assert.equal(mapped('allocating').status, 'downloading');
+  assert.equal(mapped('uploading').status, 'seeding');
+  assert.equal(mapped('stalledUP').status, 'seeding');
+  assert.equal(client.mapTorrent({ hash: TEST_HASH, name: 't', progress: 1 }).status, 'seeding');
+  assert.equal(client.mapTorrent({ hash: TEST_HASH, name: 't', progress: 0 }).status, 'unknown');
+
+  const fallback = client.mapTorrent({ hash: TEST_HASH, name: 't', content_path: '/downloads/sub/file.bin' });
+  assert.equal(fallback.downloadDir, '/downloads/sub', '无 save_path 时应从 content_path 推断目录');
+});
+
+test('qBittorrent: 批量动作端点映射与 deleteFiles 参数', async () => {
+  const calls = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = await readBody(req);
+    calls.push({ url: req.url, params: parseParams(body) });
+    if (qbLogin(req, res)) return;
+    res.writeHead(200);
+    res.end('Ok.');
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    for (const action of ['start', 'stop', 'remove', 'reannounce', 'verify']) {
+      await client.action(action, [TEST_HASH], action === 'remove');
+    }
+    assert.deepEqual(calls.slice(1).map(c => c.url), [
+      '/api/v2/torrents/start', '/api/v2/torrents/stop', '/api/v2/torrents/delete',
+      '/api/v2/torrents/reannounce', '/api/v2/torrents/recheck',
+    ]);
+    assert.ok(calls.slice(1).every(c => c.params.get('hashes') === TEST_HASH));
+    assert.equal(calls[3].params.get('deleteFiles'), 'true');
+    assert.equal(calls[1].params.has('deleteFiles'), false);
+    await assert.rejects(() => client.action('explode', [TEST_HASH]), /不支持的操作/);
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 传输统计、移动与带旧 Tracker 的替换', async () => {
+  const calls = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = await readBody(req);
+    calls.push({ url: req.url, params: parseParams(body) });
+    if (qbLogin(req, res)) return;
+    if (req.url === '/api/v2/transfer/info') {
+      sendJson(res, { dl_info_speed: 11, up_info_speed: 22, nb_torrents: 3, extra: 'raw' });
+    } else if (req.url.startsWith('/api/v2/torrents/trackers')) {
+      sendJson(res, [
+        { url: 'http://old/announce', status: 2 },
+        { url: 'http://keep/announce', status: 2 },
+      ]);
+    } else {
+      res.writeHead(200);
+      res.end('Ok.');
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    assert.deepEqual(await client.getTransferInfo(), { downloadSpeed: 11, uploadSpeed: 22, torrentCount: 3 });
+    assert.equal((await client.getRawStats()).extra, 'raw', '原生统计不应做字段映射');
+
+    await client.moveTorrents([TEST_HASH], '/downloads/moved');
+    const move = calls.find(c => c.url === '/api/v2/torrents/setLocation').params;
+    assert.equal(move.get('hashes'), TEST_HASH);
+    assert.equal(move.get('location'), '/downloads/moved');
+
+    await client.replaceTrackers([TEST_HASH], 'http://absent/announce', 'http://new/announce');
+    assert.equal(calls.filter(c => c.url.startsWith('/api/v2/torrents/removeTrackers')).length, 0, '无命中不应写入');
+
+    await client.replaceTrackers([TEST_HASH], 'http://old/announce', 'http://new/announce');
+    const remove = calls.find(c => c.url === '/api/v2/torrents/removeTrackers').params;
+    const add = calls.find(c => c.url === '/api/v2/torrents/addTrackers').params;
+    assert.equal(remove.get('hash'), TEST_HASH);
+    assert.equal(remove.get('urls'), 'http://old/announce');
+    assert.equal(add.get('hash'), TEST_HASH);
+    assert.equal(add.get('urls'), 'http://new/announce');
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 标签查询与改名/删除', async () => {
+  const calls = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = await readBody(req);
+    calls.push({ url: req.url, params: parseParams(body) });
+    if (qbLogin(req, res)) return;
+    if (req.url === '/api/v2/torrents/tags') {
+      sendJson(res, ['old', 'keep']);
+    } else if (req.url === '/api/v2/torrents/info') {
+      sendJson(res, [
+        { hash: TEST_HASH, name: 'a', tags: 'old,keep' },
+        { hash: 'b'.repeat(40), name: 'b', tags: 'old,keep' },
+      ]);
+    } else {
+      res.writeHead(200);
+      res.end('Ok.');
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    assert.deepEqual(await client.getTags(), ['old', 'keep']);
+    await client.createTag('new');
+    await client.renameTag('old', 'new');
+    await client.deleteTag('new');
+
+    assert.ok(calls.some(c => c.url === '/api/v2/torrents/createTags' && c.params.get('tags') === 'new'));
+    const added = calls.filter(c => c.url === '/api/v2/torrents/addTags');
+    assert.deepEqual(added.flatMap(c => c.params.get('hashes').split('|')).sort(), [TEST_HASH, 'b'.repeat(40)].sort());
+    const removed = calls.filter(c => c.url === '/api/v2/torrents/removeTags');
+    assert.deepEqual(removed.flatMap(c => c.params.get('hashes').split('|')).sort(), [TEST_HASH, 'b'.repeat(40)].sort());
+    assert.ok(calls.some(c => c.url === '/api/v2/torrents/deleteTags' && c.params.get('tags') === 'new'));
+    assert.ok(calls.some(c => c.url === '/api/v2/torrents/deleteTags' && c.params.get('tags') === 'old'));
+
+    const before = calls.length;
+    await client.renameTag('same', 'same');
+    assert.equal(calls.length, before, '同名改名不应发请求');
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 仅 URL 添加种子时携带 urls 与 savepath', async () => {
+  let body = '';
+  const { server, port } = await startServer(async (req, res) => {
+    body += (await readBody(req)).toString();
+    if (qbLogin(req, res)) return;
+    res.writeHead(200);
+    res.end('Ok.');
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    const magnet = 'magnet:?xt=urn:btih:' + TEST_HASH;
+    await client.addTorrent({ urls: magnet, savePath: '/downloads/incoming' });
+    assert.ok(body.includes('urls'), 'multipart 请求应包含 urls 字段');
+    assert.ok(body.includes(magnet));
+    assert.ok(body.includes('savepath'));
+    assert.ok(body.includes('/downloads/incoming'));
+  } finally {
+    server.close();
+  }
 });

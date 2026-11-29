@@ -123,3 +123,75 @@ test('IPv6 主机保存时自动补方括号，且幂等', async () => {
 
   assert.ok(!('password' in created) && created.hasPassword === true, '返回值不能泄露密码');
 });
+
+test('实例 CRUD：创建、更新保留密码、缓存失效、设默认与删除回退', async () => {
+  const created = await instanceService.createInstance({
+    name: 'crud', type: 'qbittorrent', host: '127.0.0.1', port,
+    username: 'u', password: 'pw', useSSL: false, urlBase: '',
+  });
+  assert.equal(created.hasPassword, true);
+  assert.ok(!('password' in created), '创建结果不能包含明文密码');
+
+  const cachedBefore = clientFactory.getClient(instanceModel.findById(created.id));
+  const updated = await instanceService.updateInstance(created.id, { name: 'crud-renamed', password: '' });
+  assert.equal(updated.name, 'crud-renamed');
+  assert.equal(instanceModel.findById(created.id).password, 'pw', '空密码不能覆盖原凭据');
+  assert.notEqual(clientFactory.getClient(instanceModel.findById(created.id)), cachedBefore, '更新后客户端缓存应失效');
+
+  const def = await instanceService.setDefaultInstance(created.id);
+  assert.equal(def.isDefault, true);
+  assert.equal(instanceModel.findById(ID).isDefault, false, '设置默认实例应取消其他实例的默认标记');
+
+  await instanceService.deleteInstance(created.id);
+  assert.equal(instanceModel.findById(created.id), undefined);
+  assert.equal(instanceModel.findById(ID).isDefault, true, '删除默认实例后应回退到剩余实例');
+
+  await assert.rejects(() => instanceService.updateInstance('bad-id', { name: 'x' }), /无效的实例 ID/);
+  await assert.rejects(() => instanceService.deleteInstance('00000000-0000-0000-0000-000000000000'), /实例不存在/);
+});
+
+test('版本探测失败按 TTL 缓存，禁用实例不探测', async () => {
+  let failVersionRequests = 0;
+  const failServer = http.createServer(async (req, res) => {
+    await new Promise(resolve => { req.resume(); req.on('end', resolve); });
+    if (req.url === '/api/v2/auth/login') {
+      res.writeHead(200, { 'Set-Cookie': 'SID=ok; path=/' });
+      res.end('Ok.');
+    } else if (req.url === '/api/v2/app/version') {
+      failVersionRequests++;
+      res.writeHead(500);
+      res.end('offline');
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise(resolve => failServer.listen(0, '127.0.0.1', resolve));
+  const failPort = failServer.address().port;
+
+  const offline = await instanceService.createInstance({
+    name: 'offline', type: 'qbittorrent', host: '127.0.0.1', port: failPort,
+    username: 'u', password: 'pw', useSSL: false, urlBase: '',
+  });
+  const disabled = await instanceService.createInstance({
+    name: 'disabled', type: 'qbittorrent', host: '127.0.0.1', port: failPort,
+    username: 'u', password: 'pw', useSSL: false, urlBase: '', enabled: false,
+  });
+
+  try {
+    const first = await instanceService.getInstancesWithVersion(false);
+    assert.equal(first.find(i => i.id === offline.id).clientVersion, null);
+    assert.equal(first.find(i => i.id === disabled.id).clientVersion, null);
+    assert.equal(failVersionRequests, 1, '失败探测只应发生一次');
+
+    await instanceService.getInstancesWithVersion(false);
+    assert.equal(failVersionRequests, 1, 'TTL 内不应重复探测不可达实例');
+
+    await instanceService.getInstancesWithVersion(true);
+    assert.equal(failVersionRequests, 2, '强制刷新应绕过失败缓存');
+  } finally {
+    await instanceService.deleteInstance(offline.id);
+    await instanceService.deleteInstance(disabled.id);
+    failServer.close();
+  }
+});
