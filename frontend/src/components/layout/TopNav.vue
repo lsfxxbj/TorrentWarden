@@ -37,6 +37,29 @@
       </a>
       <a
         class="header-link"
+        href="https://fengchao.chat/"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="蜂巢"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+          <path d="M12 2 5.5 5.75v7.5L12 17l6.5-1.75v-7.5L12 2zm0 2.3 4.2 2.45L12 9.2 7.8 6.75 12 4.3zM7.5 8.15l3.5 2.05v4.1L7.5 12.25V8.15zm9 0v4.1l-3.5 2.05v-4.1l3.5-2.05zM12 18.8l-4.2-1.13V19.7L12 21.5l4.2-1.8v-2.03L12 18.8z" />
+        </svg>
+      </a>
+      <a
+        class="header-link"
+        href="https://www.invites.fun/"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="药丸论坛"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+          <path d="M8 4h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8z" />
+          <path d="M8 4a4 4 0 0 0 0 8h4V4H8z" fill-opacity="0.45" />
+        </svg>
+      </a>
+      <a
+        class="header-link"
         href="mailto:hello@example.com"
         title="邮箱"
       >
