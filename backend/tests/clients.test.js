@@ -128,6 +128,59 @@ test('Transmission: 并发 RPC 只做一次会话握手', async () => {
   }
 });
 
+test('Transmission: 限速写入设置 limited 开关且用 kB/s，回读结合开关', async () => {
+  const setCalls = [];
+  const getFields = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = JSON.parse((await readBody(req)).toString() || '{}');
+    if (body.method === 'session-get') {
+      res.writeHead(409, { 'X-Transmission-Session-Id': 'sid-1' });
+      res.end('conflict');
+    } else if (body.method === 'torrent-set') {
+      setCalls.push(body.arguments);
+      res.writeHead(200);
+      res.end(JSON.stringify({ result: 'success', arguments: {} }));
+    } else if (body.method === 'torrent-get') {
+      getFields.push(...(body.arguments.fields || []));
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        result: 'success',
+        arguments: { torrents: [{
+          hashString: 'h1', name: 't', downloadLimit: 1, downloadLimited: true,
+          uploadLimit: 100, uploadLimited: false,
+        }] },
+      }));
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  try {
+    const client = new TransmissionClient(trConfig(port));
+    // 1500 B/s -> 2 kB/s（四舍五入，最小 1）；0 -> 不限速；512 B/s -> 至少 1 kB/s
+    await client.setLimits('h1', 1500, 0);
+    assert.equal(setCalls.length, 1);
+    assert.equal(setCalls[0].downloadLimited, true);
+    assert.equal(setCalls[0].downloadLimit, 2);
+    assert.equal(setCalls[0].uploadLimited, false);
+    assert.equal(setCalls[0].uploadLimit, 0);
+
+    await client.setLimits('h1', 512, undefined);
+    assert.equal(setCalls[1].downloadLimit, 1, '小限速不能 floor 成 0 变成不限速');
+    assert.equal(setCalls[1].downloadLimited, true);
+    assert.equal('uploadLimited' in setCalls[1], false, '未传的字段不应下发');
+
+    const list = await client.getTorrents();
+    assert.equal(list[0].downloadLimit, 1000, 'limited=true 时按 kB/s*1000 回读');
+    assert.equal(list[0].uploadLimit, 0, 'limited=false 时应显示不限速（0）');
+    assert.ok(getFields.includes('downloadLimited'));
+    assert.ok(getFields.includes('uploadLimited'));
+  } finally {
+    server.close();
+  }
+});
+
 const TAG_TORRENTS = [
   { id: 1, hashString: 'h1', labels: ['old', 'keep'] },
   { id: 2, hashString: 'h2', labels: ['old'] },

@@ -106,8 +106,8 @@ export default class TransmissionClient {
       'errorString', 'peersConnected', 'peersSendingToUs', 'peersGettingFromUs',
       'uploadedEver', 'downloadedEver', 'doneDate', 'activityDate', 'secondsSeeding',
       'secondsDownloading', 'comment', 'creator', 'dateCreated', 'downloadLimit',
-      'uploadLimit', 'peer-limit', 'fileStats', 'trackerStats', 'labels', 'group',
-      'pieceCount', 'isPrivate'
+      'downloadLimited', 'uploadLimit', 'uploadLimited', 'peer-limit', 'fileStats',
+      'trackerStats', 'labels', 'group', 'pieceCount', 'isPrivate'
     ];
     const data = await this.rpc('torrent-get', { fields });
     return (data.torrents || []).map(t => this.mapTorrent(t));
@@ -299,8 +299,9 @@ export default class TransmissionClient {
       comment: t.comment || null,
       creator: t.creator || null,
       dateCreated: t.dateCreated || 0,
-      downloadLimit: t.downloadLimit ? t.downloadLimit * 1024 : 0,
-      uploadLimit: t.uploadLimit ? t.uploadLimit * 1024 : 0,
+      // 只在 limited 开关打开时才是真限速；单位 kB/s(1000) 转回 B/s，与 qB 一致
+      downloadLimit: t.downloadLimited ? t.downloadLimit * 1000 : 0,
+      uploadLimit: t.uploadLimited ? t.uploadLimit * 1000 : 0,
       maxConnections: t['peer-limit'] || 0,
       sequentialDownload: false,
       tags: tags,
@@ -363,8 +364,20 @@ export default class TransmissionClient {
 
   async setLimits(hash, downloadLimit, uploadLimit) {
     const args = { ids: [hash] };
-    if (downloadLimit !== undefined) args.downloadLimit = Math.floor(downloadLimit / 1024);
-    if (uploadLimit !== undefined) args.uploadLimit = Math.floor(uploadLimit / 1024);
+    // 应用层限速统一用 B/s、0 表示不限速；qB 直接收 B/s，而 Transmission 用 kB/s(1000)
+    // 且靠独立的 downloadLimited/uploadLimited 开关生效——只传 limit 不设开关等于没设限速。
+    if (downloadLimit !== undefined) {
+      args.downloadLimited = downloadLimit > 0;
+      args.downloadLimit = downloadLimit > 0
+        ? Math.max(1, Math.round(downloadLimit / 1000))
+        : 0;
+    }
+    if (uploadLimit !== undefined) {
+      args.uploadLimited = uploadLimit > 0;
+      args.uploadLimit = uploadLimit > 0
+        ? Math.max(1, Math.round(uploadLimit / 1000))
+        : 0;
+    }
     return this.rpc('torrent-set', args);
   }
   async moveTorrents(hashes, savePath) {
