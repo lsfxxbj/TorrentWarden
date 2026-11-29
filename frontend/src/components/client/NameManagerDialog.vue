@@ -46,7 +46,7 @@ import { useInstancesStore } from '../../stores/instances';
 // config: { title, nameKind, columnLabel, placeholder,
 //           load(instanceId), create(instanceId, name),
 //           rename(instanceId, oldName, newName), remove(instanceId, name),
-//           normalize(data)? }
+//           normalize(data)?, supported(instance)?, unsupportedMessage? }
 const props = defineProps({
   visible: Boolean,
   config: { type: Object, required: true },
@@ -66,6 +66,12 @@ async function loadItems() {
   const instanceId = instancesStore.currentId;
   if (!instanceId || instanceId === '__all__') {
     ElMessage.warning('请选择单个实例');
+    emit('update:visible', false);
+    return;
+  }
+  // 能力防御：即使按钮被绕过（如直接触发事件），也不调用客户端不支持的接口。
+  if (props.config.supported && !props.config.supported(instancesStore.currentInstance)) {
+    ElMessage.warning(props.config.unsupportedMessage || '当前客户端不支持此功能');
     emit('update:visible', false);
     return;
   }

@@ -9,6 +9,7 @@
 <script setup>
 import NameManagerDialog from './NameManagerDialog.vue';
 import { getCategories, createCategory, renameCategory, deleteCategory } from '../../api/torrents';
+import { supportsCategories } from '../../constants/client';
 
 defineProps({ visible: Boolean });
 defineEmits(['update:visible']);
@@ -18,6 +19,8 @@ const config = {
   nameKind: '分类',
   columnLabel: '分类名',
   placeholder: '新分类名',
+  supported: (instance) => supportsCategories(instance?.type),
+  unsupportedMessage: 'Transmission 不支持分类管理',
   load: (instanceId) => getCategories(instanceId),
   create: (instanceId, name) => createCategory(instanceId, { name }),
   rename: (instanceId, oldName, newName) => renameCategory(instanceId, oldName, newName),

@@ -1,6 +1,12 @@
 import axios from 'axios';
 import { mapWithConcurrency } from '../utils/concurrency.js';
 
+// 能力不支持属于请求层面的错误，必须带 400；无 status 的 Error 会被全局处理器
+// 兜底成 500「服务器内部错误」，用户无从判断是客户端能力问题还是服务故障。
+function notSupported(message) {
+  return Object.assign(new Error(message), { status: 400 });
+}
+
 // 超时重试只允许幂等的只读 RPC。写操作（尤其 torrent-add）若首请求已在服务端生效、
 // 仅响应超时，重试会得到 duplicate torrent 或放大副作用，因此不重试：
 // 让请求如实失败，前端刷新后看到的是下载器的真实状态。
@@ -325,7 +331,7 @@ export default class TransmissionClient {
       verify: 'torrent-verify',
     };
     const method = methodMap[action];
-    if (!method) throw new Error('不支持的操作');
+    if (!method) throw notSupported('不支持的操作');
     const args = { ids: hashes };
     if (action === 'remove') args['delete-local-data'] = deleteData;
     return this.rpc(method, args);
@@ -407,15 +413,15 @@ export default class TransmissionClient {
   }
   
   async createCategory(name, savePath) {
-    throw new Error('Transmission 不支持分类');
+    throw notSupported('Transmission 不支持分类');
   }
-  
+
   async renameCategory(oldName, newName) {
-    throw new Error('Transmission 不支持分类');
+    throw notSupported('Transmission 不支持分类');
   }
-  
+
   async deleteCategory(name) {
-    throw new Error('Transmission 不支持分类');
+    throw notSupported('Transmission 不支持分类');
   }
   
   /**

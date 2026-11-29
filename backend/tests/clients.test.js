@@ -440,6 +440,17 @@ test('参数校验失败应带 400 状态，而不是落到 500', async () => {
   );
 });
 
+test('Transmission 不支持分类时应返回 400，而不是 500', async () => {
+  const client = new TransmissionClient(trConfig(1));
+  for (const fn of [
+    () => client.createCategory('cat'),
+    () => client.renameCategory('old', 'new'),
+    () => client.deleteCategory('cat'),
+  ]) {
+    await assert.rejects(fn, err => err.status === 400 && /不支持分类/.test(err.message));
+  }
+});
+
 test('qBittorrent: 增量同步推进 rid、上报 removed，失败后队列可恢复', async () => {
   const rids = [];
   let failedOnce = false;

@@ -322,6 +322,27 @@ test('aggregateService: 辅种分组、搜索、分页与缓存失效', async ()
   assert.equal(afterAll.total, 3);
 });
 
+test('torrentService: Transmission 分类操作返回 400 而不是 500', async () => {
+  const { encrypt } = await import('../src/utils/crypto.js');
+  const created = await instanceModel.create({
+    name: 'qb-tr-cat', type: 'transmission', host: '127.0.0.1', port: 1,
+    username: 'u', password: encrypt('pw'), useSSL: false, urlBase: '/transmission/rpc',
+    timeout: 1500, enabled: true,
+  });
+  try {
+    for (const call of [
+      () => torrentService.createCategory(created.id, 'cat'),
+      () => torrentService.renameCategory(created.id, 'old', 'new'),
+      () => torrentService.deleteCategory(created.id, 'cat'),
+    ]) {
+      await assert.rejects(call, err => err.status === 400 && /不支持分类/.test(err.message));
+    }
+  } finally {
+    clientFactory.invalidateClient(created.id);
+    await instanceModel.delete(created.id);
+  }
+});
+
 test('aggregateService: 全部实例失败时返回 error 而不是空数据', async () => {
   aggregateService.invalidateAllCache();
   const original = instanceModel.getAll().map(i => ({ id: i.id, port: i.port }));

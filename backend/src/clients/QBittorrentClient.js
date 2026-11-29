@@ -329,7 +329,7 @@ export default class QBittorrentClient {
       verify: 'recheck',
     };
     const endpoint = endpointMap[action];
-    if (!endpoint) throw new Error('不支持的操作');
+    if (!endpoint) throw Object.assign(new Error('不支持的操作'), { status: 400 });
     const data = new URLSearchParams();
     data.append('hashes', hashes.join('|'));
     if (action === 'remove') data.append('deleteFiles', String(deleteData));

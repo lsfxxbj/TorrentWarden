@@ -5,6 +5,11 @@ import { CLIENT_TYPES } from '../constants.js';
 import { aggregateService } from './aggregate.service.js';   // 新增导入
 import { isValidUrlBase } from '../utils/url-guard.js';
 
+// 输入校验失败必须返回 400；无 status 的 Error 会被全局处理器当成 500。
+function badRequest(message) {
+  return Object.assign(new Error(message), { status: 400 });
+}
+
 // 简单的主机格式验证（允许 IPv4 / IPv6 / 域名）
 function isValidHost(host) {
   if (!host || typeof host !== 'string') return false;
@@ -38,21 +43,21 @@ function normalizeHost(host) {
 function validateConnectionFields(data) {
   const { type, host, port, username, password, useSSL, urlBase } = data;
   if (!type || ![CLIENT_TYPES.TRANSMISSION, CLIENT_TYPES.QBITTORRENT].includes(type)) {
-    throw new Error('不支持的客户端类型');
+    throw badRequest('不支持的客户端类型');
   }
   if (!host || !isValidHost(host)) {
-    throw new Error('无效的主机地址');
+    throw badRequest('无效的主机地址');
   }
   const portNum = Number(port);
   if (!port || isNaN(portNum) || portNum < 1 || portNum > 65535) {
-    throw new Error('端口号必须在 1-65535 之间');
+    throw badRequest('端口号必须在 1-65535 之间');
   }
   if (password !== undefined && password !== null && typeof password !== 'string') {
-    throw new Error('密码格式无效');
+    throw badRequest('密码格式无效');
   }
   const safeUrlBase = urlBase && typeof urlBase === 'string' ? urlBase.trim() : '';
   if (!isValidUrlBase(safeUrlBase)) {
-    throw new Error('URL 路径格式无效');
+    throw badRequest('URL 路径格式无效');
   }
   const useSSLBoolean = useSSL === true || useSSL === 'true' || useSSL === 1 || useSSL === '1';
   return {
@@ -69,7 +74,7 @@ function validateConnectionFields(data) {
 function validateInstanceData(data, isUpdate = false) {
   const { name, enabled } = data;
   if (!name || typeof name !== 'string' || name.trim() === '') {
-    throw new Error('实例名称不能为空');
+    throw badRequest('实例名称不能为空');
   }
   const fields = validateConnectionFields(data);
   
@@ -126,7 +131,7 @@ const instanceService = {
 
   async createInstance(data) {
     const validated = validateInstanceData(data);
-    if (!validated.password) throw new Error('密码不能为空');
+    if (!validated.password) throw badRequest('密码不能为空');
 
     const newInstance = await instanceModel.create({
       ...validated,
@@ -143,9 +148,9 @@ const instanceService = {
   },
 
   async updateInstance(id, data) {
-    if (!isValidId(id)) throw new Error('无效的实例 ID');
+    if (!isValidId(id)) throw badRequest('无效的实例 ID');
     const old = instanceModel.findById(id);
-    if (!old) throw new Error('实例不存在');
+    if (!old) throw badRequest('实例不存在');
 
     const patch = { ...data };
 
@@ -174,9 +179,9 @@ const instanceService = {
   },
 
   async deleteInstance(id) {
-    if (!isValidId(id)) throw new Error('无效的实例 ID');
+    if (!isValidId(id)) throw badRequest('无效的实例 ID');
     const existed = instanceModel.findById(id);
-    if (!existed) throw new Error('实例不存在');
+    if (!existed) throw badRequest('实例不存在');
     await instanceModel.delete(id);
     clientFactory.invalidateClient(id);
     versionCache.delete(id);
@@ -190,9 +195,9 @@ const instanceService = {
   },
 
   async setDefaultInstance(id) {
-    if (!isValidId(id)) throw new Error('无效的实例 ID');
+    if (!isValidId(id)) throw badRequest('无效的实例 ID');
     const target = instanceModel.findById(id);
-    if (!target) throw new Error('实例不存在');
+    if (!target) throw badRequest('实例不存在');
     const updated = await instanceModel.update(id, { isDefault: true });
     const safe = { ...updated, hasPassword: !!updated.password };
     delete safe.password;
@@ -204,7 +209,7 @@ const instanceService = {
     let config = { ...formData };
 
     if (id) {
-      if (!isValidId(id)) throw new Error('无效的实例 ID');
+      if (!isValidId(id)) throw badRequest('无效的实例 ID');
       const existing = instanceModel.findById(id);
       if (existing) {
         config = {

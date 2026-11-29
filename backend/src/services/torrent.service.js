@@ -138,7 +138,7 @@ const torrentService = {
   async getInstanceRawStats(instanceId) {
     return withClient(instanceId, (client) => {
       if (typeof client.getRawStats !== 'function') {
-        throw new Error('客户端不支持统计查询');
+        throw badRequest('客户端不支持统计查询');
       }
       return client.getRawStats();
     });
@@ -161,7 +161,7 @@ const torrentService = {
       changedHashes = syncResult.changedHashes;
       removedHashes = syncResult.removedHashes;
     } else {
-      throw new Error('不支持的客户端类型');
+      throw badRequest('不支持的客户端类型');
     }
 
     return {
@@ -251,7 +251,7 @@ const torrentService = {
       if (typeof client.setFilesOptions === 'function') {
         return client.setFilesOptions(hash, fileChanges);
       }
-      throw new Error('客户端不支持批量文件操作');
+      throw badRequest('客户端不支持批量文件操作');
     });
     return { ok: true };
   },
@@ -283,7 +283,7 @@ const torrentService = {
     if (!isValidSavePath(savePath)) throw badRequest('保存路径不合法或不在允许的根目录内');
     hashes.forEach(validateHash);
     await withClient(instanceId, (client) => {
-      if (typeof client.moveTorrents !== 'function') throw new Error('客户端不支持移动种子');
+      if (typeof client.moveTorrents !== 'function') throw badRequest('客户端不支持移动种子');
       return client.moveTorrents(hashes, savePath);
     });
     return { ok: true };
@@ -294,7 +294,7 @@ const torrentService = {
     if (!newTracker || typeof newTracker !== 'string') throw badRequest('新 tracker 地址不能为空');
     hashes.forEach(validateHash);
     await withClient(instanceId, (client) => {
-      if (typeof client.replaceTrackers !== 'function') throw new Error('客户端不支持替换 tracker');
+      if (typeof client.replaceTrackers !== 'function') throw badRequest('客户端不支持替换 tracker');
       return client.replaceTrackers(hashes, oldTracker, newTracker);
     });
     return { ok: true };
@@ -310,7 +310,7 @@ const torrentService = {
   async createCategory(instanceId, name, savePath) {
     if (!name) throw badRequest('分类名不能为空');
     return withClient(instanceId, (client) => {
-      if (typeof client.createCategory !== 'function') throw new Error('客户端不支持创建分类');
+      if (typeof client.createCategory !== 'function') throw badRequest('客户端不支持创建分类');
       return client.createCategory(name, savePath);
     });
   },
@@ -318,7 +318,7 @@ const torrentService = {
   async renameCategory(instanceId, oldName, newName) {
     if (!oldName || !newName) throw badRequest('分类名不能为空');
     return withClient(instanceId, (client) => {
-      if (typeof client.renameCategory !== 'function') throw new Error('客户端不支持重命名分类');
+      if (typeof client.renameCategory !== 'function') throw badRequest('客户端不支持重命名分类');
       return client.renameCategory(oldName, newName);
     });
   },
@@ -326,7 +326,7 @@ const torrentService = {
   async deleteCategory(instanceId, name) {
     if (!name) throw badRequest('分类名不能为空');
     return withClient(instanceId, (client) => {
-      if (typeof client.deleteCategory !== 'function') throw new Error('客户端不支持删除分类');
+      if (typeof client.deleteCategory !== 'function') throw badRequest('客户端不支持删除分类');
       return client.deleteCategory(name);
     });
   },
@@ -341,7 +341,7 @@ const torrentService = {
   async createTag(instanceId, name) {
     if (!name) throw badRequest('标签名不能为空');
     return withClient(instanceId, (client) => {
-      if (typeof client.createTag !== 'function') throw new Error('客户端不支持创建标签');
+      if (typeof client.createTag !== 'function') throw badRequest('客户端不支持创建标签');
       return client.createTag(name);
     });
   },
@@ -349,7 +349,7 @@ const torrentService = {
   async renameTag(instanceId, oldName, newName) {
     if (!oldName || !newName) throw badRequest('标签名不能为空');
     return withClient(instanceId, (client) => {
-      if (typeof client.renameTag !== 'function') throw new Error('客户端不支持重命名标签');
+      if (typeof client.renameTag !== 'function') throw badRequest('客户端不支持重命名标签');
       return client.renameTag(oldName, newName);
     });
   },
@@ -357,7 +357,7 @@ const torrentService = {
   async deleteTag(instanceId, name) {
     if (!name) throw badRequest('标签名不能为空');
     return withClient(instanceId, (client) => {
-      if (typeof client.deleteTag !== 'function') throw new Error('客户端不支持删除标签');
+      if (typeof client.deleteTag !== 'function') throw badRequest('客户端不支持删除标签');
       return client.deleteTag(name);
     });
   },

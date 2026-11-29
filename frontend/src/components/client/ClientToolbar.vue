@@ -146,8 +146,9 @@
       目录
     </el-button>
 
-    <!-- 15. 分类：分类管理 -->
+    <!-- 15. 分类：分类管理（Transmission 无分类概念，不支持） -->
     <el-button
+      v-if="canManageCategories"
       size="small"
       @click="$emit('manage-categories')"
       title="管理分类"
@@ -208,6 +209,7 @@ import { Fold, Expand, Refresh, Select, Setting } from '@element-plus/icons-vue'
 import { useInstancesStore } from '../../stores/instances';
 import { useTorrentsStore } from '../../stores/torrents';
 import { useUiStore } from '../../stores/ui';
+import { supportsCategories } from '../../constants/client';
 
 import startIcon from '../../assets/icons/start.svg';
 import stopIcon from '../../assets/icons/stop.svg';
@@ -238,6 +240,12 @@ const searchInput = ref('');
 
 const SELECT_ALL_CONFIRM_THRESHOLD = 500;
 const START_ALL_CONFIRM_THRESHOLD = 500;
+
+// Transmission 没有分类概念（标签是种子属性，另由标签管理负责），
+// 只在选中的是单个 qBittorrent 实例时显示分类入口。
+const canManageCategories = computed(
+  () => supportsCategories(instancesStore.currentInstance?.type),
+);
 
 let searchDebounceTimer = null;
 
