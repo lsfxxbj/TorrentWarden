@@ -29,11 +29,47 @@ function normalizeName(name) {
   return normalized;
 }
 
-// 图标下载地址固定由域名 + /favicon.ico 拼接；本地文件名另有固定规则（name + 扩展名）。
-// iconUrl 字段留空即可（历史数据里保存的文件名一律丢弃，避免拼错地址）。
+// 图标下载地址 = domains[0] + iconUrl；iconUrl 留空时用默认值 /favicon.ico。
+// 也允许内嵌 data:image/...;base64 图标（站点没有可用图标 URL 时）。
+// 本地文件名另有固定规则（name + 扩展名），与 iconUrl 无关。
 const DEFAULT_ICON_PATH = '/favicon.ico';
 
-// 把域名 + 默认路径拼成完整图标 URL。
+// 只接受位图 data URI；SVG 等可作为独立文档执行脚本，不能落入公开静态目录。
+const DATA_ICON_RE = /^data:(image\/(?:png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon|bmp));base64,([A-Za-z0-9+/=\s]+)$/i;
+
+function normalizeIconUrl(value) {
+  const trimmed = String(value ?? '').trim();
+  if (!trimmed) return null;
+  // 内嵌图片：规范化 MIME 大小写并去掉空白，后续直接解码落盘
+  const data = DATA_ICON_RE.exec(trimmed);
+  if (data) {
+    const base64 = data[2].replace(/\s/g, '');
+    return `data:${data[1].toLowerCase()};base64,${base64}`;
+  }
+  // 普通路径只允许以单个 / 开头，避免历史文件名或完整 URL 拼出错误地址，
+  // 也避免 //evil.com 这类协议相对 URL 跳到外部主机。
+  if (!/^\/(?!\/)/.test(trimmed) || trimmed.includes('\\')) return null;
+  return trimmed;
+}
+
+function isDataIconUrl(value) {
+  return typeof value === 'string' && value.startsWith('data:');
+}
+
+// 解析内嵌图标，返回 buffer 与扩展名；非法内容返回 null
+function decodeDataIcon(url) {
+  const match = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/i.exec(url);
+  if (!match) return null;
+  const ext = ICON_MIME_TO_EXT[match[1].toLowerCase()];
+  if (!ext) return null;
+  const base64 = match[2].replace(/\s/g, '');
+  if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return null;
+  const buffer = Buffer.from(base64, 'base64');
+  if (buffer.length === 0 || buffer.length > MAX_ICON_BYTES) return null;
+  return { buffer, ext };
+}
+
+// 把域名 + 图标路径拼成完整图标 URL。
 // 兼容完整 URL 与裸域名，避免 new URL() 抛错导致新增/编辑导航项 500。
 function toAbsoluteUrl(domain, iconPath = DEFAULT_ICON_PATH) {
   const trimmed = String(domain || '').trim();
@@ -66,8 +102,9 @@ function decodeItem(item, index) {
     id: item.id || crypto.randomUUID(),
     name: item.name || '',
     nickname: item.nickname || '',
-    // iconUrl 留空：下载地址由域名 + /favicon.ico 固定拼接，不依赖此字段
-    iconUrl: null,
+    // iconUrl 是以 / 开头的站内路径（拼 domains[0]）或位图 data URI；
+    // 留空则默认 /favicon.ico。文件名、完整 URL 等历史值一律丢弃。
+    iconUrl: normalizeIconUrl(item.iconUrl),
     domains,
     trackers: Array.isArray(item.trackers) ? decodeField(item.trackers) : [],
     openDate: item.openDate || item.openTime || '',
@@ -90,6 +127,14 @@ const ICON_MIME_TO_EXT = {
   'image/bmp': 'bmp',
 };
 const MAX_ICON_BYTES = 512 * 1024;
+
+// 统一落盘：filenameBase 已由 normalizeName 过滤，再用 basename 兜底防止路径分隔符
+async function writeIconFile(buffer, ext, filenameBase) {
+  await fs.mkdir(ICON_DIR, { recursive: true });
+  const fileName = `${path.basename(filenameBase)}.${ext}`;
+  await fs.writeFile(path.join(ICON_DIR, fileName), buffer);
+  return fileName;
+}
 
 // 下载图标到 ICON_DIR，返回实际落盘的文件名（扩展名以 Content-Type 为准）
 async function downloadIconFromUrl(url, filenameBase) {
@@ -122,11 +167,7 @@ async function downloadIconFromUrl(url, filenameBase) {
       return null;
     }
 
-    await fs.mkdir(ICON_DIR, { recursive: true });
-    // filenameBase 已由 normalizeName 过滤，这里再用 basename 兜底防止路径分隔符
-    const fileName = `${path.basename(filenameBase)}.${ext}`;
-    await fs.writeFile(path.join(ICON_DIR, fileName), buffer);
-    return fileName;
+    return await writeIconFile(buffer, ext, filenameBase);
   } catch (e) {
     console.warn(`图标下载失败: ${url} - ${e.message}`);
     return null;
@@ -135,7 +176,7 @@ async function downloadIconFromUrl(url, filenameBase) {
 
 // 本地图标固定文件名：name + 下载内容决定的扩展名。
 // 与 iconUrl 彻底解耦：删掉 icons 目录后，只要按 name 找不到已下载文件，
-// 就用 domains[0] + /favicon.ico 重新下载。
+// 就用 domains[0] + iconUrl（留空则 /favicon.ico）重新下载。
 function iconBase(item) {
   return normalizeName(item.name) || getHostname(item.domains?.[0]) || 'icon';
 }
@@ -148,14 +189,25 @@ function findLocalIcon(item, existingFiles) {
     .find(fileName => existingFiles.includes(fileName)) || null;
 }
 
-// 同步单个图标：本地已有则记录文件名；否则按 domains[0] + /favicon.ico 下载到固定文件名。
+// 同步单个图标：本地已有则记录文件名；data URI 直接解码，否则按 domains[0] + iconUrl 下载。
 async function syncIcon(item, existingFiles) {
   const local = findLocalIcon(item, existingFiles);
   if (local) {
     iconFiles.set(item.id, local);
     return false;
   }
-  const url = toAbsoluteUrl(item.domains?.[0]);
+  if (isDataIconUrl(item.iconUrl)) {
+    const decoded = decodeDataIcon(item.iconUrl);
+    if (!decoded) {
+      console.warn(`内嵌图标解码失败: ${item.name}`);
+      return false;
+    }
+    const fileName = await writeIconFile(decoded.buffer, decoded.ext, iconBase(item));
+    iconFiles.set(item.id, fileName);
+    return true;
+  }
+  // iconUrl 为站内路径（如 /assets/images/512.png），留空时用 /favicon.ico
+  const url = toAbsoluteUrl(item.domains?.[0], item.iconUrl || DEFAULT_ICON_PATH);
   if (!url) {
     console.warn(`无法拼接图标下载地址（缺少域名）: ${item.name}`);
     return false;
@@ -172,8 +224,8 @@ async function syncIcon(item, existingFiles) {
 async function syncRemoteIcons() {
   await fs.mkdir(ICON_DIR, { recursive: true });
   const existingFiles = await fs.readdir(ICON_DIR).catch(() => []);
-  // 只处理有域名的项（图标下载地址依赖域名）；并行避免每个 5 秒超时串行拖慢启动
-  const items = navigationItems.filter(it => it.domains?.length > 0);
+  // 只处理有域名或内嵌图标的项；并行避免每个 5 秒超时串行拖慢启动
+  const items = navigationItems.filter(it => it.domains?.length > 0 || isDataIconUrl(it.iconUrl));
   if (items.length === 0) return false;
   const results = await Promise.all(items.map(it => syncIcon(it, existingFiles)));
   return results.some(Boolean);
@@ -209,13 +261,13 @@ async function loadNavigation() {
   // 与「解码后的原始项」比较，避免编码值 vs 明文永远不同导致每次启动都回写
   const decodedSource = source.map((item, i) => decodeItem(item, i));
   const structureChanged = JSON.stringify(normalized) !== JSON.stringify(decodedSource);
-  // iconUrl 迁移：历史配置里保存了文件名/路径，需回写为留空（一次性）
-  const legacyIconUrl = source.some(item => item.iconUrl !== null && item.iconUrl !== undefined && item.iconUrl !== '');
+  // iconUrl 迁移：历史配置里保存了文件名/完整 URL，需回写为 null（一次性）
+  const iconUrlMigrated = source.some((item, i) => (item.iconUrl ?? null) !== normalized[i].iconUrl);
   navigationItems = normalized;
 
   const iconsChanged = await syncRemoteIcons();
   // 仅在确实发生迁移/图标本地化时回写，避免每次启动都改写被 git 追踪的配置文件
-  if (structureChanged || iconsChanged || legacyIconUrl) {
+  if (structureChanged || iconsChanged || iconUrlMigrated) {
     await saveNavigation();
   }
 }
@@ -242,7 +294,7 @@ async function saveNavigation() {
 await loadNavigation();
 
 // 对外返回时附加 iconFile（实际落盘文件名），前端据此请求 /icons/<iconFile>。
-// iconUrl 恒为 null（下载地址由域名固定拼接），前端展示完全依赖 iconFile。
+// iconUrl 仅作为下载路径保存在配置里，前端展示依赖 iconFile（本地文件名）。
 function withIconFile(item) {
   if (!item) return item;
   return { ...item, iconFile: iconFiles.get(item.id) || null };
@@ -264,8 +316,8 @@ const navigationModel = {
       sortOrder: data.sortOrder || (navigationItems.length + 1),
       createdAt: data.createdAt || new Date().toISOString().replace('T', ' ').substring(0, 19),
     };
-    // iconUrl 留空：下载地址由域名 + /favicon.ico 固定拼接
-    item.iconUrl = null;
+    // 仅接受站内路径或位图 data URI；留空则使用 /favicon.ico
+    item.iconUrl = normalizeIconUrl(data.iconUrl);
     navigationItems.push(item);
     // 立即尝试下载一次（失败不影响创建，启动时还会重试）
     if (item.domains?.length > 0) {
@@ -281,12 +333,12 @@ const navigationModel = {
     if (index === -1) return null;
     const old = navigationItems[index];
     const updated = { ...old, ...patch, id };
-    // iconUrl 字段保留留空，不接受外部传入值（下载地址由域名固定拼接）
-    updated.iconUrl = null;
+    // iconUrl 只接受站内路径或位图 data URI；文件名/完整 URL 等非法值会被规范化为 null
+    updated.iconUrl = normalizeIconUrl(patch.iconUrl !== undefined ? patch.iconUrl : old.iconUrl);
     navigationItems[index] = updated;
     await saveNavigation();
-    // 名称/域名变化时删除旧文件名并重新下载（用更新前的 name 定位旧文件）
-    if (patch.name !== undefined || patch.domains !== undefined) {
+    // 名称/域名/图标路径变化时删除旧文件并重新下载（用更新前的 name 定位旧文件）
+    if (patch.name !== undefined || patch.domains !== undefined || patch.iconUrl !== undefined) {
       if (iconFiles.has(id)) {
         await fs.unlink(path.join(ICON_DIR, iconFiles.get(id))).catch(() => {});
         iconFiles.delete(id);

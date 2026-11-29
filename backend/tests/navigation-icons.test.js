@@ -21,12 +21,14 @@ const PNG_1x1 = Buffer.from(
 let iconServer;
 let iconPort;
 let iconHits = 0;
+let iconRequests = [];
 
 before(async () => {
-  // mock 站点：提供 /favicon.ico（PNG 内容）
+  // mock 站点：提供 /favicon.ico 与自定义图标路径 /assets/images/512.png（PNG 内容）
   iconServer = http.createServer((req, res) => {
     iconHits++;
-    if (req.url === '/favicon.ico') {
+    iconRequests.push(req.url);
+    if (req.url === '/favicon.ico' || req.url === '/assets/images/512.png') {
       res.writeHead(200, { 'Content-Type': 'image/png' });
       res.end(PNG_1x1);
     } else {
@@ -102,6 +104,107 @@ test('外部传入的 iconUrl 值会被忽略（一律留空）', async () => {
   };
   const model = await freshModel([site]);
   const item = model.getAll()[0];
-  assert.equal(item.iconUrl, null, '任意 iconUrl 都被清空');
+  assert.equal(item.iconUrl, null, '任意完整 URL 都会被清空');
   assert.equal(item.iconFile, 'oldsite.png', '仍按域名 + /favicon.ico 下载，文件名 name+扩展');
+});
+
+test('iconUrl 为站内路径时按 domains[0] + iconUrl 下载，删除后可重下', async () => {
+  const domain = `http://127.0.0.1:${iconPort}`;
+  fs.rmSync(process.env.ICON_DIR, { recursive: true, force: true });
+  const site = {
+    id: '33333333-3333-4333-8333-333333333333',
+    name: 'zhuque',
+    nickname: '朱雀',
+    iconUrl: '/assets/images/512.png',
+    domains: [domain],
+    trackers: [],
+    sortOrder: 1,
+  };
+
+  const before = iconRequests.length;
+  const model1 = await freshModel([site]);
+  const first = model1.getAll()[0];
+  assert.equal(first.iconUrl, '/assets/images/512.png', '合法的站内路径应保留');
+  assert.equal(first.iconFile, 'zhuque.png', '文件名仍为 name + 实际扩展名');
+  assert.ok(fs.existsSync(path.join(process.env.ICON_DIR, 'zhuque.png')));
+  const requests1 = iconRequests.slice(before);
+  assert.ok(requests1.includes('/assets/images/512.png'), '应从 iconUrl 指定路径下载');
+  assert.ok(!requests1.includes('/favicon.ico'), '有 iconUrl 时不应再请求默认 favicon');
+
+  const persisted = JSON.parse(fs.readFileSync(process.env.NAVIGATION_FILE, 'utf8'));
+  assert.equal(persisted[0].iconUrl, '/assets/images/512.png', '配置应保留站内路径');
+
+  // 删除本地图标后重启，仍按同一路径重下
+  fs.rmSync(process.env.ICON_DIR, { recursive: true, force: true });
+  const before2 = iconRequests.length;
+  const model2 = await freshModel([site]);
+  assert.equal(model2.getAll()[0].iconFile, 'zhuque.png');
+  assert.ok(fs.existsSync(path.join(process.env.ICON_DIR, 'zhuque.png')));
+  assert.ok(iconRequests.slice(before2).includes('/assets/images/512.png'));
+});
+
+test('协议相对或反斜杠形式的 iconUrl 会被拒绝并回退到 favicon.ico', async () => {
+  const domain = `http://127.0.0.1:${iconPort}`;
+  fs.rmSync(process.env.ICON_DIR, { recursive: true, force: true });
+  const site = {
+    id: '44444444-4444-4444-8444-444444444444',
+    name: 'badpath',
+    iconUrl: '//evil.example.com/icon.png',
+    domains: [domain],
+    trackers: [],
+    sortOrder: 1,
+  };
+  const before = iconRequests.length;
+  const model = await freshModel([site]);
+  assert.equal(model.getAll()[0].iconUrl, null);
+  assert.equal(model.getAll()[0].iconFile, 'badpath.png');
+  const requests = iconRequests.slice(before);
+  assert.ok(requests.includes('/favicon.ico'));
+  assert.ok(!requests.some(url => url.includes('evil.example.com')));
+});
+
+test('data URI 图标直接解码落盘，删除后可重建', async () => {
+  fs.rmSync(process.env.ICON_DIR, { recursive: true, force: true });
+  const dataUri = `data:image/PNG;base64,${PNG_1x1.toString('base64')}`;
+  const site = {
+    id: '55555555-5555-4555-8555-555555555555',
+    name: 'yemapt',
+    iconUrl: dataUri,
+    domains: [],
+    trackers: [],
+    sortOrder: 1,
+  };
+
+  const before = iconRequests.length;
+  const model1 = await freshModel([site]);
+  const first = model1.getAll()[0];
+  assert.equal(first.iconUrl, `data:image/png;base64,${PNG_1x1.toString('base64')}`, 'MIME 应规范化为小写并保留 data URI');
+  assert.equal(first.iconFile, 'yemapt.png');
+  const file = path.join(process.env.ICON_DIR, 'yemapt.png');
+  assert.ok(fs.readFileSync(file).equals(PNG_1x1), '落盘内容应为解码后的图片');
+  assert.equal(iconRequests.length, before, '内嵌图标不应发起 HTTP 下载');
+
+  // 删除后重建：data URI 仍在配置里，重启应重新落盘
+  fs.rmSync(process.env.ICON_DIR, { recursive: true, force: true });
+  const model2 = await freshModel([site]);
+  assert.equal(model2.getAll()[0].iconFile, 'yemapt.png');
+  assert.ok(fs.readFileSync(file).equals(PNG_1x1));
+});
+
+test('非位图 data URI 会被拒绝并回退到 favicon.ico', async () => {
+  const domain = `http://127.0.0.1:${iconPort}`;
+  fs.rmSync(process.env.ICON_DIR, { recursive: true, force: true });
+  const site = {
+    id: '66666666-6666-4666-8666-666666666666',
+    name: 'badsvg',
+    iconUrl: 'data:image/svg+xml;base64,PHN2Zy8+',
+    domains: [domain],
+    trackers: [],
+    sortOrder: 1,
+  };
+  const before = iconRequests.length;
+  const model = await freshModel([site]);
+  assert.equal(model.getAll()[0].iconUrl, null, 'SVG 等可执行脚本的格式必须拒绝');
+  assert.equal(model.getAll()[0].iconFile, 'badsvg.png');
+  assert.ok(iconRequests.slice(before).includes('/favicon.ico'));
 });
