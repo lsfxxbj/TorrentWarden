@@ -94,9 +94,12 @@ npm run lint           # 检查 backend/src、backend/tests、frontend/src 与 v
 
 cd backend
 npm test               # 后端 node:test 单元测试，零外部依赖
+
+cd frontend
+npm test               # 前端 Vitest 单元测试（api / store 层）
 ```
 
-在 `backend/` 或 `frontend/` 目录内执行 `npm run lint` 也会转发到根目录的同一套配置。
+根目录 `npm test` 会依次执行后端与前端测试。在 `backend/` 或 `frontend/` 目录内执行 `npm run lint` 也会转发到根目录的同一套配置。
 
 ### 前端按需引入约定
 

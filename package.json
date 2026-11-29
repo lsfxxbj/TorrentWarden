@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Workspace-level lint entry for backend and frontend (no runtime dependencies)",
   "scripts": {
-    "lint": "eslint eslint.config.js backend/src backend/tests frontend/src frontend/vite.config.js"
+    "test": "npm test --prefix backend && npm test --prefix frontend",
+    "lint": "eslint eslint.config.js backend/src backend/tests frontend/src frontend/tests frontend/vite.config.js frontend/vitest.config.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
