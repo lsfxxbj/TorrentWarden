@@ -397,26 +397,42 @@ export default class TransmissionClient {
       ids: hashes,
     });
 
+    // Transmission 4.x 已移除旧 camelCase 的 trackerReplace；tracker_replace 也已弃用，
+    // 官方唯一推荐的是 torrent-set 的 tracker_list：每行一个 URL，tier 之间空行分隔。
     const targets = (data.torrents || []).filter(t => t.hashString).map(t => {
-      const trackers = (t.trackerStats || [])
-        .map(x => x.announce || x.host)
-        .filter(Boolean);
-      const next = oldTracker
-        ? [...trackers.filter(x => x !== oldTracker), newTracker]
-        : [...trackers, newTracker];
-      return {
-        hash: t.hashString,
-        // trackerReplace 按索引替换，不同种子的 tracker 列表不同，必须逐种子设置
-        trackerReplace: [...new Set(next)].map((url, index) => [index, url]),
-      };
+      const tiers = new Map(); // tier -> 有序 URL 列表
+      for (const x of t.trackerStats || []) {
+        const url = x.announce || x.host;
+        if (!url) continue;
+        const tier = x.tier ?? 0;
+        if (!tiers.has(tier)) tiers.set(tier, []);
+        tiers.get(tier).push(url);
+      }
+      if (oldTracker) {
+        for (const [tier, urls] of tiers) {
+          const kept = urls.filter(u => u !== oldTracker);
+          if (kept.length) tiers.set(tier, kept);
+          else tiers.delete(tier); // 空 tier 不应出现在 tracker_list，否则可能被当成无效条目
+        }
+      }
+      // 新 tracker 追加到最后一个 tier；没有原 tracker 时自建 tier 0
+      const lastTier = tiers.size ? Math.max(...tiers.keys()) : 0;
+      const lastUrls = tiers.get(lastTier) || [];
+      if (!lastUrls.includes(newTracker)) lastUrls.push(newTracker);
+      tiers.set(lastTier, lastUrls);
+
+      const trackerList = [...tiers.keys()].sort((a, b) => a - b)
+        .map(tier => tiers.get(tier).join('\n'))
+        .join('\n\n');
+      return { hash: t.hashString, trackerList };
     });
 
     if (targets.length === 0) return;
 
-    // 用有限并发代替原实现「N 个写请求一次性全部并行」，避免压垮下载器
+    // tracker_list 是每个种子各自的完整列表，仍需逐种子设置；用有限并发避免压垮下载器
     return mapWithConcurrency(targets, t => this.rpc('torrent-set', {
       ids: [t.hash],
-      trackerReplace: t.trackerReplace,
+      tracker_list: t.trackerList,
     }), 8);
   }
   

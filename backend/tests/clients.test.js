@@ -181,6 +181,46 @@ test('Transmission: 限速写入设置 limited 开关且用 kB/s，回读结合�
   }
 });
 
+test('Transmission: 替换 tracker 使用官方 tracker_list 而非废弃的 trackerReplace', async () => {
+  const setCalls = [];
+  const stats = [
+    { tier: 0, announce: 'http://old-a/announce' },
+    { tier: 1, announce: 'http://old-b/announce' },
+  ];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = JSON.parse((await readBody(req)).toString() || '{}');
+    if (body.method === 'session-get') {
+      res.writeHead(409, { 'X-Transmission-Session-Id': 'sid-1' });
+      res.end('conflict');
+    } else if (body.method === 'torrent-get') {
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        result: 'success',
+        arguments: { torrents: [{ id: 1, hashString: 'h1', trackerStats: stats }] },
+      }));
+    } else if (body.method === 'torrent-set') {
+      setCalls.push(body.arguments);
+      res.writeHead(200);
+      res.end(JSON.stringify({ result: 'success', arguments: {} }));
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  try {
+    const client = new TransmissionClient(trConfig(port));
+    await client.replaceTrackers(['h1'], 'http://old-a/announce', 'http://new/announce');
+    assert.equal(setCalls.length, 1);
+    assert.equal('tracker_list' in setCalls[0], true);
+    assert.equal('trackerReplace' in setCalls[0], false, '不应使用已移除的 camelCase 参数');
+    // tier 0 被清空后移除，tier 1 保留旧地址并追加新地址
+    assert.equal(setCalls[0].tracker_list, 'http://old-b/announce\nhttp://new/announce');
+  } finally {
+    server.close();
+  }
+});
+
 const TAG_TORRENTS = [
   { id: 1, hashString: 'h1', labels: ['old', 'keep'] },
   { id: 2, hashString: 'h2', labels: ['old'] },
