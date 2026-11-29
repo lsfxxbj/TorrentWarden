@@ -23,6 +23,9 @@ export default class TransmissionClient {
       auth: { username: config.username, password: config.password },
       // 默认超时改为 10 秒，避免大量种子时超时
       timeout: config.timeout || 10000,
+      // 下载器通常是局域网地址，不能走系统 HTTP(S)_PROXY：
+      // 代理会把 RPC 请求重定向到 WebUI 页面，导致会话握手后仍然失败。
+      proxy: false,
     });
     // 重试次数
     this.maxRetries = 1;

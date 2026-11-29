@@ -5,6 +5,11 @@ import { validateTorrentLinks } from '../utils/url-guard.js';
 
 // ==================== 辅助函数 ====================
 
+// 用户输入校验失败必须返回 400；没有 status 的 Error 会被全局处理器当成 500。
+function badRequest(message) {
+  return Object.assign(new Error(message), { status: 400 });
+}
+
 function attachInstanceInfo(torrents, instance) {
   return torrents.map(t => ({
     ...t,
@@ -17,7 +22,7 @@ function attachInstanceInfo(torrents, instance) {
 
 function getInstanceOrThrow(instanceId) {
   if (!instanceId || typeof instanceId !== 'string' || !/^[0-9a-fA-F-]{36}$/.test(instanceId)) {
-    throw Object.assign(new Error('无效的实例 ID'), { status: 400 });
+    throw badRequest('无效的实例 ID');
   }
   const instance = instanceModel.findById(instanceId);
   if (!instance) throw Object.assign(new Error('实例不存在'), { status: 404 });
@@ -30,32 +35,32 @@ function getInstanceOrThrow(instanceId) {
 }
 
 function validateHash(hash) {
-  if (!hash || typeof hash !== 'string') throw new Error('无效的哈希值');
+  if (!hash || typeof hash !== 'string') throw badRequest('无效的哈希值');
   if (!/^[a-fA-F0-9]{40}$/.test(hash) && !/^[a-fA-F0-9]{64}$/.test(hash)) {
-    throw new Error('哈希值格式不正确');
+    throw badRequest('哈希值格式不正确');
   }
 }
 
 function validateAction(action, hashes) {
   const allowedActions = ['start', 'stop', 'remove', 'reannounce', 'verify'];
   if (!action || !allowedActions.includes(action)) {
-    throw new Error('不支持的操作');
+    throw badRequest('不支持的操作');
   }
   if (!Array.isArray(hashes) || hashes.length === 0) {
-    throw new Error('至少选择一个任务');
+    throw badRequest('至少选择一个任务');
   }
   if (!hashes.every(h => typeof h === 'string' && h.length > 0)) {
-    throw new Error('无效的任务哈希值');
+    throw badRequest('无效的任务哈希值');
   }
   hashes.forEach(h => validateHash(h));
 }
 
 function validateFileIndices(fileIndices) {
   if (!Array.isArray(fileIndices) || fileIndices.length === 0) {
-    throw new Error('请指定文件索引');
+    throw badRequest('请指定文件索引');
   }
   if (!fileIndices.every(i => Number.isInteger(i) && i >= 0)) {
-    throw new Error('文件索引必须为非负整数');
+    throw badRequest('文件索引必须为非负整数');
   }
 }
 
@@ -189,16 +194,16 @@ const torrentService = {
 
   async addTorrent(instanceId, { urls, fileBuffer, savePath }) {
     if ((!urls || typeof urls !== 'string' || urls.trim() === '') && !fileBuffer) {
-      throw new Error('请提供链接或种子文件');
+      throw badRequest('请提供链接或种子文件');
     }
     if (urls !== undefined && urls !== null && typeof urls !== 'string') {
-      throw new Error('链接格式无效');
+      throw badRequest('链接格式无效');
     }
     if (savePath && typeof savePath !== 'string') {
-      throw new Error('保存路径格式无效');
+      throw badRequest('保存路径格式无效');
     }
     if (savePath && !isValidSavePath(savePath)) {
-      throw new Error('保存路径不合法或不在允许的根目录内');
+      throw badRequest('保存路径不合法或不在允许的根目录内');
     }
     // 只允许 magnet / http / https，避免把任意协议或带凭据的链接交给下载器
     const safeUrls = urls ? validateTorrentLinks(urls) : undefined;
@@ -212,7 +217,7 @@ const torrentService = {
     validateHash(hash);
     validateFileIndices(fileIndices);
     if (!['skip', 'low', 'normal', 'high'].includes(priority)) {
-      throw new Error('无效的优先级');
+      throw badRequest('无效的优先级');
     }
     await withClient(instanceId, (client) => client.setFilePriority(hash, fileIndices, priority));
     return { ok: true };
@@ -221,7 +226,7 @@ const torrentService = {
   async setFileWanted(instanceId, hash, fileIndices, wanted) {
     validateHash(hash);
     validateFileIndices(fileIndices);
-    if (typeof wanted !== 'boolean') throw new Error('wanted 必须为布尔值');
+    if (typeof wanted !== 'boolean') throw badRequest('wanted 必须为布尔值');
     await withClient(instanceId, (client) => client.setFileWanted(hash, fileIndices, wanted));
     return { ok: true };
   },
@@ -229,17 +234,17 @@ const torrentService = {
   async setFilesOptions(instanceId, hash, fileChanges) {
     validateHash(hash);
     if (!Array.isArray(fileChanges) || fileChanges.length === 0) {
-      throw new Error('请提供要修改的文件');
+      throw badRequest('请提供要修改的文件');
     }
     for (const change of fileChanges) {
       if (!Number.isInteger(change.index) || change.index < 0) {
-        throw new Error('文件索引必须为非负整数');
+        throw badRequest('文件索引必须为非负整数');
       }
       if (change.priority !== undefined && !['skip', 'low', 'normal', 'high'].includes(change.priority)) {
-        throw new Error('无效的优先级');
+        throw badRequest('无效的优先级');
       }
       if (change.wanted !== undefined && typeof change.wanted !== 'boolean') {
-        throw new Error('wanted 必须为布尔值');
+        throw badRequest('wanted 必须为布尔值');
       }
     }
     await withClient(instanceId, (client) => {
@@ -254,7 +259,7 @@ const torrentService = {
   async setTorrentTags(instanceId, hash, tags) {
     validateHash(hash);
     if (!Array.isArray(tags) || !tags.every(t => typeof t === 'string')) {
-      throw new Error('标签必须为字符串数组');
+      throw badRequest('标签必须为字符串数组');
     }
     await withClient(instanceId, (client) => client.setTags(hash, tags));
     return { ok: true };
@@ -263,19 +268,19 @@ const torrentService = {
   async setTorrentLimits(instanceId, hash, downloadLimit, uploadLimit) {
     validateHash(hash);
     if (downloadLimit !== undefined && (typeof downloadLimit !== 'number' || downloadLimit < 0)) {
-      throw new Error('下载限速必须为非负数字');
+      throw badRequest('下载限速必须为非负数字');
     }
     if (uploadLimit !== undefined && (typeof uploadLimit !== 'number' || uploadLimit < 0)) {
-      throw new Error('上传限速必须为非负数字');
+      throw badRequest('上传限速必须为非负数字');
     }
     await withClient(instanceId, (client) => client.setLimits(hash, downloadLimit, uploadLimit));
     return { ok: true };
   },
 
   async moveTorrents(instanceId, hashes, savePath) {
-    if (!Array.isArray(hashes) || hashes.length === 0) throw new Error('请选择要移动的种子');
-    if (!savePath || typeof savePath !== 'string') throw new Error('保存路径不能为空');
-    if (!isValidSavePath(savePath)) throw new Error('保存路径不合法或不在允许的根目录内');
+    if (!Array.isArray(hashes) || hashes.length === 0) throw badRequest('请选择要移动的种子');
+    if (!savePath || typeof savePath !== 'string') throw badRequest('保存路径不能为空');
+    if (!isValidSavePath(savePath)) throw badRequest('保存路径不合法或不在允许的根目录内');
     hashes.forEach(validateHash);
     await withClient(instanceId, (client) => {
       if (typeof client.moveTorrents !== 'function') throw new Error('客户端不支持移动种子');
@@ -285,8 +290,8 @@ const torrentService = {
   },
 
   async replaceTrackers(instanceId, hashes, oldTracker, newTracker) {
-    if (!Array.isArray(hashes) || hashes.length === 0) throw new Error('请选择要修改的种子');
-    if (!newTracker || typeof newTracker !== 'string') throw new Error('新 tracker 地址不能为空');
+    if (!Array.isArray(hashes) || hashes.length === 0) throw badRequest('请选择要修改的种子');
+    if (!newTracker || typeof newTracker !== 'string') throw badRequest('新 tracker 地址不能为空');
     hashes.forEach(validateHash);
     await withClient(instanceId, (client) => {
       if (typeof client.replaceTrackers !== 'function') throw new Error('客户端不支持替换 tracker');
@@ -303,7 +308,7 @@ const torrentService = {
   },
 
   async createCategory(instanceId, name, savePath) {
-    if (!name) throw new Error('分类名不能为空');
+    if (!name) throw badRequest('分类名不能为空');
     return withClient(instanceId, (client) => {
       if (typeof client.createCategory !== 'function') throw new Error('客户端不支持创建分类');
       return client.createCategory(name, savePath);
@@ -311,7 +316,7 @@ const torrentService = {
   },
 
   async renameCategory(instanceId, oldName, newName) {
-    if (!oldName || !newName) throw new Error('分类名不能为空');
+    if (!oldName || !newName) throw badRequest('分类名不能为空');
     return withClient(instanceId, (client) => {
       if (typeof client.renameCategory !== 'function') throw new Error('客户端不支持重命名分类');
       return client.renameCategory(oldName, newName);
@@ -319,7 +324,7 @@ const torrentService = {
   },
 
   async deleteCategory(instanceId, name) {
-    if (!name) throw new Error('分类名不能为空');
+    if (!name) throw badRequest('分类名不能为空');
     return withClient(instanceId, (client) => {
       if (typeof client.deleteCategory !== 'function') throw new Error('客户端不支持删除分类');
       return client.deleteCategory(name);
@@ -334,7 +339,7 @@ const torrentService = {
   },
 
   async createTag(instanceId, name) {
-    if (!name) throw new Error('标签名不能为空');
+    if (!name) throw badRequest('标签名不能为空');
     return withClient(instanceId, (client) => {
       if (typeof client.createTag !== 'function') throw new Error('客户端不支持创建标签');
       return client.createTag(name);
@@ -342,7 +347,7 @@ const torrentService = {
   },
 
   async renameTag(instanceId, oldName, newName) {
-    if (!oldName || !newName) throw new Error('标签名不能为空');
+    if (!oldName || !newName) throw badRequest('标签名不能为空');
     return withClient(instanceId, (client) => {
       if (typeof client.renameTag !== 'function') throw new Error('客户端不支持重命名标签');
       return client.renameTag(oldName, newName);
@@ -350,7 +355,7 @@ const torrentService = {
   },
 
   async deleteTag(instanceId, name) {
-    if (!name) throw new Error('标签名不能为空');
+    if (!name) throw badRequest('标签名不能为空');
     return withClient(instanceId, (client) => {
       if (typeof client.deleteTag !== 'function') throw new Error('客户端不支持删除标签');
       return client.deleteTag(name);

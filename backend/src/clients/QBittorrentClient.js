@@ -3,10 +3,20 @@ import http from 'node:http';
 import FormData from 'form-data';
 import { mapWithConcurrency } from '../utils/concurrency.js';
 
-// qBittorrent 文件优先级数值：0=不下载, 1=普通, 2=高, 6=最高, 7=混合
-// UI 的 low/normal/high 统一映射到 1/2/6；读回时用同一张表反向映射，保证往返一致
-const PRIORITY_TO_QB = { skip: 0, low: 1, normal: 2, high: 6 };
-const QB_TO_PRIORITY = { 0: 'skip', 1: 'low', 2: 'normal', 6: 'high', 7: 'normal' };
+// qBittorrent 4.x 与 5.x 的文件优先级数值不同，必须按客户端版本选择映射表：
+// 4.x: 0=忽略, 1=普通, 2=高, 6=最高, 7=混合
+// 5.x: 0=忽略, 1=普通, 6=高, 7=最高, -1=混合
+// 两版都只有 4 个可用档位（skip/low/normal/high），因此 5.x 用 0/1/6/7，4.x 沿用旧表。
+const PRIORITY_MAPS = {
+  v4: {
+    to: { skip: 0, low: 1, normal: 2, high: 6 },
+    from: { 0: 'skip', 1: 'low', 2: 'normal', 6: 'high', 7: 'normal' },
+  },
+  v5: {
+    to: { skip: 0, low: 1, normal: 6, high: 7 },
+    from: { 0: 'skip', 1: 'low', 6: 'normal', 7: 'high', [-1]: 'normal' },
+  },
+};
 
 export default class QBittorrentClient {
   constructor(config) {
@@ -15,6 +25,7 @@ export default class QBittorrentClient {
     this.loginPromise = null; // 合并并发登录，避免触发 qB 的登录限流
     this.rid = 0; // 增量同步游标
     this.syncQueue = Promise.resolve(); // 串行队列，保证 rid 安全
+    this.priorityMapPromise = null; // 按版本选择文件优先级映射表，只探测一次
     const scheme = config.useSSL ? 'https' : 'http';
     this.baseURL = `${scheme}://${config.host}:${config.port}${config.urlBase || ''}`;
     // 部分 qBittorrent 版本 / 反向代理会在同一 keep-alive 连接的第二个请求上返回
@@ -103,22 +114,35 @@ export default class QBittorrentClient {
     return task;
   }
 
+  /** 版本探测失败时按 5.x 处理：当前受支持的客户端均为 5.x，且 4.x 的数值是 5.x 的子集。 */
+  getPriorityMap() {
+    if (!this.priorityMapPromise) {
+      this.priorityMapPromise = this.getVersion()
+        .then(version => (parseInt(String(version).replace(/^v/, ''), 10) >= 5 ? PRIORITY_MAPS.v5 : PRIORITY_MAPS.v4))
+        .catch(() => PRIORITY_MAPS.v5);
+    }
+    return this.priorityMapPromise;
+  }
+
   async getFiles(hash) {
-    const data = await this.request('get', `/api/v2/torrents/files?hash=${hash}`);
+    const [data, priorityMap] = await Promise.all([
+      this.request('get', `/api/v2/torrents/files?hash=${hash}`),
+      this.getPriorityMap(),
+    ]);
     return (data || []).map((f, index) => ({
       index,
       name: f.name,
       size: f.size || 0,
       downloaded: f.downloaded || 0,
-      priority: this.mapFilePriority(f.priority),
+      priority: this.mapFilePriority(f.priority, priorityMap),
       wanted: f.priority !== 0,
       progress: f.progress || 0,
       availability: f.availability || 0,
     }));
   }
 
-  mapFilePriority(priority) {
-    return QB_TO_PRIORITY[priority] || 'normal';
+  mapFilePriority(priority, priorityMap = PRIORITY_MAPS.v5) {
+    return priorityMap.from[priority] || 'normal';
   }
 
   async getTrackers(hash) {
@@ -166,10 +190,11 @@ export default class QBittorrentClient {
   }
 
   async setFilePriority(hash, fileIndices, priority) {
+    const priorityMap = await this.getPriorityMap();
     const data = new URLSearchParams();
     data.append('hash', hash);
     data.append('id', fileIndices.join('|'));
-    data.append('priority', String(PRIORITY_TO_QB[priority] ?? PRIORITY_TO_QB.normal));
+    data.append('priority', String(priorityMap.to[priority] ?? priorityMap.to.low));
     return this.request('post', '/api/v2/torrents/filePrio', data);
   }
 
@@ -182,20 +207,24 @@ export default class QBittorrentClient {
 
     // 先读一次当前状态：只改 wanted 时不能覆盖用户原有优先级，
     // 且 priority 与 wanted=false 同时出现时必须以「不下载」为准。
-    const current = await this.getFiles(hash);
+    const [current, priorityMap] = await Promise.all([
+      this.getFiles(hash),
+      this.getPriorityMap(),
+    ]);
     const byIndex = new Map(current.map(f => [f.index, f]));
 
     const groups = new Map(); // 目标优先级数值 -> 文件索引
     for (const change of fileChanges) {
       const existing = byIndex.get(change.index);
-      const currentValue = PRIORITY_TO_QB[existing?.priority] ?? PRIORITY_TO_QB.normal;
+      const currentValue = priorityMap.to[existing?.priority] ?? priorityMap.to.low;
       let value;
       if (change.wanted === false) {
-        value = PRIORITY_TO_QB.skip;
+        value = priorityMap.to.skip;
       } else if (change.priority !== undefined) {
-        value = PRIORITY_TO_QB[change.priority] ?? PRIORITY_TO_QB.normal;
+        value = priorityMap.to[change.priority] ?? priorityMap.to.low;
       } else if (change.wanted === true) {
-        value = currentValue === PRIORITY_TO_QB.skip ? PRIORITY_TO_QB.normal : currentValue;
+        // 从「跳过」恢复时给最低的正常档位，而不是客户端特有的「高/最高」
+        value = currentValue === priorityMap.to.skip ? priorityMap.to.low : currentValue;
       } else {
         value = currentValue;
       }
@@ -221,7 +250,8 @@ export default class QBittorrentClient {
     }
 
     const rawState = (t.state || '').toLowerCase();
-    const stopped = rawState.startsWith('paused');
+    // qB 5.x 用 stoppedUP / stoppedDL 取代 4.x 的 pausedUP / pausedDL
+    const stopped = rawState.startsWith('paused') || rawState.startsWith('stopped');
     const checking = rawState.includes('checking');
 
     return {
@@ -270,7 +300,7 @@ export default class QBittorrentClient {
     const s = (state || '').toLowerCase();
     if (s.includes('error') || s.includes('missing')) return 'error';
     if (s.includes('checking')) return 'checking';
-    if (s.includes('paused')) return 'stopped';
+    if (s.startsWith('paused') || s.startsWith('stopped')) return 'stopped';
     if (s.includes('dl') || s.includes('meta') || s.includes('allocat') || s === 'downloading') return 'downloading';
     if (s.includes('up') || s === 'uploading') return 'seeding';
     if (progress >= 1) return 'seeding';
@@ -344,22 +374,24 @@ export default class QBittorrentClient {
 
   async setTags(hash, tags) {
     const data = new URLSearchParams();
-    data.append('hash', hash);
+    // qB 5.x 要求 hashes（可传多个，以 | 分隔），旧版的 hash 会返回 400
+    data.append('hashes', hash);
     data.append('tags', tags.join(','));
     return this.request('post', '/api/v2/torrents/addTags', data);
   }
 
   async setLimits(hash, downloadLimit, uploadLimit) {
+    // qB 5.x 的限速接口统一使用 hashes + limit（单位 B/s），不再接受 dlLimit/upLimit
     if (downloadLimit !== undefined) {
       const dlData = new URLSearchParams();
-      dlData.append('hash', hash);
-      dlData.append('dlLimit', downloadLimit);
+      dlData.append('hashes', hash);
+      dlData.append('limit', String(downloadLimit));
       await this.request('post', '/api/v2/torrents/setDownloadLimit', dlData);
     }
     if (uploadLimit !== undefined) {
       const ulData = new URLSearchParams();
-      ulData.append('hash', hash);
-      ulData.append('upLimit', uploadLimit);
+      ulData.append('hashes', hash);
+      ulData.append('limit', String(uploadLimit));
       await this.request('post', '/api/v2/torrents/setUploadLimit', ulData);
     }
   }
@@ -377,7 +409,7 @@ export default class QBittorrentClient {
     if (!oldTracker) {
       // 无过滤条件：一次批量追加，连 tracker 查询都省掉（原实现会白查 N 次）
       const addData = new URLSearchParams();
-      addData.append('hashes', hashes.join('|'));
+      addData.append('hash', hashes.join('|'));
       addData.append('urls', newTracker);
       return this.request('post', '/api/v2/torrents/addTrackers', addData);
     }
@@ -392,15 +424,16 @@ export default class QBittorrentClient {
     const targetHashes = matched.filter(Boolean);
     if (targetHashes.length === 0) return;
 
-    // removeTrackers / addTrackers 均支持 hashes 批量参数，两次请求即可覆盖全部命中种子
+    // qB 5.x 的 removeTrackers / addTrackers 参数名为 hash（值仍可用 | 分隔多个哈希），
+    // 两次请求即可覆盖全部命中种子
     const joined = targetHashes.join('|');
     const removeData = new URLSearchParams();
-    removeData.append('hashes', joined);
+    removeData.append('hash', joined);
     removeData.append('urls', oldTracker);
     await this.request('post', '/api/v2/torrents/removeTrackers', removeData);
 
     const addData = new URLSearchParams();
-    addData.append('hashes', joined);
+    addData.append('hash', joined);
     addData.append('urls', newTracker);
     return this.request('post', '/api/v2/torrents/addTrackers', addData);
   }
@@ -416,11 +449,36 @@ export default class QBittorrentClient {
     return this.request('post', '/api/v2/torrents/createCategory', data);
   }
 
+  /**
+   * qB 5.x 移除了 renameCategory 端点，只能按「新建 → 迁移种子 → 删除旧分类」实现。
+   * 分类选项通过 editCategory 回填，避免重命名后丢失保存路径 / 分享限制。
+   */
   async renameCategory(oldName, newName) {
-    const data = new URLSearchParams();
-    data.append('category', oldName);
-    data.append('newName', newName);
-    return this.request('post', '/api/v2/torrents/renameCategory', data);
+    if (!oldName || !newName || oldName === newName) return;
+
+    const options = (await this.getCategories())?.[oldName] || {};
+    await this.createCategory(newName, options.savePath);
+
+    const optionKeys = [
+      'savePath', 'downloadPathEnabled', 'downloadPath', 'ratioLimit',
+      'seedingTimeLimit', 'inactiveSeedingTimeLimit', 'shareLimitsMode', 'shareLimitAction',
+    ];
+    const editData = new URLSearchParams();
+    editData.append('category', newName);
+    for (const key of optionKeys) {
+      if (options[key] !== undefined && options[key] !== null) editData.append(key, String(options[key]));
+    }
+    await this.request('post', '/api/v2/torrents/editCategory', editData);
+
+    const torrents = await this.getTorrents();
+    const hashes = torrents.filter(t => t.category === oldName).map(t => t.hash);
+    if (hashes.length > 0) {
+      const setData = new URLSearchParams();
+      setData.append('hashes', hashes.join('|'));
+      setData.append('category', newName);
+      await this.request('post', '/api/v2/torrents/setCategory', setData);
+    }
+    await this.deleteCategory(oldName);
   }
 
   async deleteCategory(name) {

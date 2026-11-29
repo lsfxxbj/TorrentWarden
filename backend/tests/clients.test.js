@@ -4,6 +4,7 @@ import http from 'node:http';
 
 import QBittorrentClient from '../src/clients/QBittorrentClient.js';
 import TransmissionClient from '../src/clients/TransmissionClient.js';
+import torrentService from '../src/services/torrent.service.js';
 
 function startServer(handler) {
   return new Promise(resolve => {
@@ -259,4 +260,168 @@ test('qBittorrent: 每次请求使用独立连接，避免同连接二次请求�
   } finally {
     server.close();
   }
+});
+
+const TEST_HASH = 'a'.repeat(40);
+
+function parseParams(body) {
+  return new URLSearchParams(Buffer.isBuffer(body) ? body.toString() : body);
+}
+
+test('qBittorrent 5.x：标签/限速/Tracker 参数名与优先级映射', async () => {
+  const calls = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = await readBody(req);
+    calls.push({ url: req.url, params: parseParams(body) });
+    if (req.url === '/api/v2/auth/login') {
+      res.writeHead(204, { 'Set-Cookie': 'SID=abc; path=/' });
+      res.end();
+    } else if (req.url === '/api/v2/app/version') {
+      res.writeHead(200);
+      res.end('5.3.0');
+    } else if (req.url.split('?')[0] === '/api/v2/torrents/files') {
+      res.writeHead(200);
+      res.end(JSON.stringify([
+        { index: 0, name: 'a', priority: 6, progress: 1 },
+        { index: 1, name: 'b', priority: 0, progress: 0 },
+      ]));
+    } else {
+      res.writeHead(200);
+      res.end('{}');
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    await client.setTags(TEST_HASH, ['t']);
+    await client.setLimits(TEST_HASH, 100, 200);
+    await client.replaceTrackers([TEST_HASH], '', 'http://tracker/announce');
+
+    const tags = calls.find(c => c.url === '/api/v2/torrents/addTags').params;
+    assert.equal(tags.get('hashes'), TEST_HASH, '5.x 标签接口必须用 hashes');
+    assert.equal(tags.has('hash'), false);
+
+    const dl = calls.find(c => c.url === '/api/v2/torrents/setDownloadLimit').params;
+    const ul = calls.find(c => c.url === '/api/v2/torrents/setUploadLimit').params;
+    assert.equal(dl.get('hashes'), TEST_HASH);
+    assert.equal(dl.get('limit'), '100');
+    assert.equal(dl.has('dlLimit'), false);
+    assert.equal(ul.get('limit'), '200');
+    assert.equal(ul.has('upLimit'), false);
+
+    const trackers = calls.find(c => c.url === '/api/v2/torrents/addTrackers').params;
+    assert.equal(trackers.get('hash'), TEST_HASH, '5.x Tracker 接口必须用 hash');
+    assert.equal(trackers.has('hashes'), false);
+
+    const files = await client.getFiles(TEST_HASH);
+    assert.equal(files[0].priority, 'normal', 'qB 5.x 的 6 对应 normal');
+    assert.equal(files[1].priority, 'skip');
+
+    await client.setFilePriority(TEST_HASH, [0], 'normal');
+    const prio = calls.filter(c => c.url === '/api/v2/torrents/filePrio').at(-1).params;
+    assert.equal(prio.get('priority'), '6', '5.x 的 normal 不能写成无效的 2');
+
+    calls.length = 0;
+    await client.setFilesOptions(TEST_HASH, [{ index: 1, wanted: true }]);
+    const restored = calls.filter(c => c.url === '/api/v2/torrents/filePrio').at(-1).params;
+    assert.equal(restored.get('priority'), '1', '从跳过恢复时应回到普通档位');
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent 4.x：仍使用旧优先级数值', async () => {
+  const calls = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = await readBody(req);
+    calls.push({ url: req.url, params: parseParams(body) });
+    if (req.url === '/api/v2/auth/login') {
+      res.writeHead(204, { 'Set-Cookie': 'SID=abc; path=/' });
+      res.end();
+    } else if (req.url === '/api/v2/app/version') {
+      res.writeHead(200);
+      res.end('4.6.0');
+    } else if (req.url.split('?')[0] === '/api/v2/torrents/files') {
+      res.writeHead(200);
+      res.end(JSON.stringify([{ index: 0, name: 'a', priority: 2, progress: 1 }]));
+    } else {
+      res.writeHead(200);
+      res.end('{}');
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    const files = await client.getFiles(TEST_HASH);
+    assert.equal(files[0].priority, 'normal', '4.x 的 2 对应 normal');
+    await client.setFilePriority(TEST_HASH, [0], 'normal');
+    const prio = calls.filter(c => c.url === '/api/v2/torrents/filePrio').at(-1).params;
+    assert.equal(prio.get('priority'), '2');
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent 5.x：分类改名与 stoppedUP 状态映射', async () => {
+  const calls = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = await readBody(req);
+    calls.push({ url: req.url, params: parseParams(body) });
+    if (req.url === '/api/v2/auth/login') {
+      res.writeHead(204, { 'Set-Cookie': 'SID=abc; path=/' });
+      res.end();
+    } else if (req.url === '/api/v2/app/version') {
+      res.writeHead(200);
+      res.end('5.3.0');
+    } else if (req.url === '/api/v2/torrents/categories') {
+      res.writeHead(200);
+      res.end(JSON.stringify({ old: { savePath: '/downloads', ratioLimit: -1 } }));
+    } else if (req.url === '/api/v2/torrents/info') {
+      res.writeHead(200);
+      res.end(JSON.stringify([{ hash: TEST_HASH, name: 't', category: 'old', state: 'stoppedUP', progress: 1 }]));
+    } else if (req.url === '/api/v2/torrents/renameCategory') {
+      res.writeHead(404);
+      res.end('Not Found');
+    } else {
+      res.writeHead(200);
+      res.end('{}');
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    await client.renameCategory('old', 'new');
+    assert.equal(calls.some(c => c.url === '/api/v2/torrents/renameCategory'), false, '不能调用已移除的端点');
+    assert.ok(calls.some(c => c.url === '/api/v2/torrents/createCategory'));
+    assert.ok(calls.some(c => c.url === '/api/v2/torrents/editCategory'));
+    const setCategory = calls.find(c => c.url === '/api/v2/torrents/setCategory').params;
+    assert.equal(setCategory.get('hashes'), TEST_HASH);
+    assert.equal(setCategory.get('category'), 'new');
+    assert.ok(calls.some(c => c.url === '/api/v2/torrents/removeCategories'));
+
+    const torrents = await client.getTorrents();
+    assert.equal(torrents[0].status, 'stopped');
+    assert.equal(torrents[0].stopped, true);
+  } finally {
+    server.close();
+  }
+});
+
+test('参数校验失败应带 400 状态，而不是落到 500', async () => {
+  await assert.rejects(
+    () => torrentService.performAction('instance', 'explode', [TEST_HASH]),
+    err => err.status === 400,
+  );
+  await assert.rejects(
+    () => torrentService.performAction('instance', 'stop', ['bad-hash']),
+    err => err.status === 400,
+  );
+  await assert.rejects(
+    () => torrentService.addTorrent('instance', { urls: 'magnet:?xt=urn:btih:abc', savePath: '/downloads/../../etc' }),
+    err => err.status === 400,
+  );
+  await assert.rejects(
+    () => torrentService.setTorrentLimits('instance', TEST_HASH, -1, 0),
+    err => err.status === 400,
+  );
 });
