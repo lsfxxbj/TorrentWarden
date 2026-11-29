@@ -9,11 +9,11 @@
     <!-- 顶部：左侧图标 + 中间标题区 + 右侧状态点 -->
     <div class="card-header">
       <img
-        v-if="getIconUrl(item.iconUrl)"
-        :src="getIconUrl(item.iconUrl)"
+        v-if="getIconUrl(item)"
+        :src="getIconUrl(item)"
         class="card-icon"
         alt="图标"
-        @error="onIconError(item.iconUrl)"
+        @error="onIconError(item)"
       />
       <div v-else class="card-icon-placeholder">{{ getInitial(item.name) }}</div>
       <div class="card-title-group">
@@ -84,20 +84,24 @@ function getInitial(name) {
   return name ? name.charAt(0).toUpperCase() : '?';
 }
 
-function fileNameOf(iconUrl) {
+function fileNameOf(item) {
+  // 后端下发 iconFile（实际落盘文件名：name + 扩展名）时优先使用；
+  // 兼容旧数据：从 iconUrl 末段推导文件名。
+  if (item.iconFile) return item.iconFile;
+  const iconUrl = item.iconUrl || '';
   return iconUrl.includes('/') ? iconUrl.split('/').pop() : iconUrl;
 }
 
-function getIconUrl(iconUrl) {
-  if (!iconUrl) return '';
-  const fileName = fileNameOf(iconUrl);
-  if (failedIcons.value.has(fileName)) return '';
+function getIconUrl(item) {
+  if (!item.iconFile && !item.iconUrl) return '';
+  const fileName = fileNameOf(item);
+  if (!fileName || failedIcons.value.has(fileName)) return '';
   return `/icons/${encodeURIComponent(fileName)}`;
 }
 
-function onIconError(iconUrl) {
-  const fileName = fileNameOf(iconUrl);
-  failedIcons.value = new Set([...failedIcons.value, fileName]);
+function onIconError(item) {
+  const fileName = fileNameOf(item);
+  if (fileName) failedIcons.value = new Set([...failedIcons.value, fileName]);
 }
 
 function formatAverageDays(item) {

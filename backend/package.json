@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "node src/index.js",
     "start": "node src/index.js",
-    "test": "node --test tests/clients.test.js tests/instance.test.js tests/services.test.js tests/utils.test.js",
-    "test:coverage": "node --test --experimental-test-coverage tests/clients.test.js tests/instance.test.js tests/services.test.js tests/utils.test.js",
+    "test": "node --test tests/clients.test.js tests/instance.test.js tests/services.test.js tests/utils.test.js tests/navigation-icons.test.js",
+    "test:coverage": "node --test --experimental-test-coverage tests/clients.test.js tests/instance.test.js tests/services.test.js tests/utils.test.js tests/navigation-icons.test.js",
     "lint": "npm --prefix .. run lint",
     "build:frontend": "cd ../frontend && npm run build",
     "start:prod": "npm run build:frontend && node src/index.js"

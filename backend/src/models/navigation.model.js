@@ -16,6 +16,9 @@ const DATA_FILE = process.env.NAVIGATION_FILE || path.join(PROJECT_ROOT, 'config
 // ICON_DIR 由 utils/paths.js 统一提供，与 app.js 的 /icons 静态服务保持同源
 
 let navigationItems = [];
+// 导航项 ID -> 实际落盘图标文件名（name + 扩展名）。扩展名以下载内容为准，
+// 所以只在下载成功后才知道，用内存 Map 记录；启动时由 syncRemoteIcons 填充。
+const iconFiles = new Map();
 
 function normalizeName(name) {
   if (!name) return '';
@@ -26,13 +29,18 @@ function normalizeName(name) {
   return normalized;
 }
 
-// 兼容完整 URL 与裸域名，避免 new URL() 抛错导致新增/编辑导航项 500
-function toAbsoluteUrl(domain) {
+// 图标下载地址固定由域名 + /favicon.ico 拼接；本地文件名另有固定规则（name + 扩展名）。
+// iconUrl 字段留空即可（历史数据里保存的文件名一律丢弃，避免拼错地址）。
+const DEFAULT_ICON_PATH = '/favicon.ico';
+
+// 把域名 + 默认路径拼成完整图标 URL。
+// 兼容完整 URL 与裸域名，避免 new URL() 抛错导致新增/编辑导航项 500。
+function toAbsoluteUrl(domain, iconPath = DEFAULT_ICON_PATH) {
   const trimmed = String(domain || '').trim();
   if (!trimmed) return null;
   const base = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
-    return new URL('/favicon.ico', base).href;
+    return new URL(iconPath, base).href;
   } catch {
     return null;
   }
@@ -58,7 +66,8 @@ function decodeItem(item, index) {
     id: item.id || crypto.randomUUID(),
     name: item.name || '',
     nickname: item.nickname || '',
-    iconUrl: item.iconUrl || null,
+    // iconUrl 留空：下载地址由域名 + /favicon.ico 固定拼接，不依赖此字段
+    iconUrl: null,
     domains,
     trackers: Array.isArray(item.trackers) ? decodeField(item.trackers) : [],
     openDate: item.openDate || item.openTime || '',
@@ -124,45 +133,50 @@ async function downloadIconFromUrl(url, filenameBase) {
   }
 }
 
-// 把远程图标 URL 本地化；按「规范化前缀 + 任意扩展名」查找已下载文件，避免重复下载
-async function localizeIcon(item) {
-  if (!item.iconUrl || !/^https?:\/\//i.test(item.iconUrl)) return false;
-  const existingFiles = await fs.readdir(ICON_DIR).catch(() => []);
-  const rawName = item.iconUrl.split('/').pop().split('?')[0] || '';
-  const base = rawName.replace(/\.[^.]+$/, '') || normalizeName(item.name) || getHostname(item.domains?.[0]);
-  const safeBase = normalizeName(base) || getHostname(item.domains?.[0]);
+// 本地图标固定文件名：name + 下载内容决定的扩展名。
+// 与 iconUrl 彻底解耦：删掉 icons 目录后，只要按 name 找不到已下载文件，
+// 就用 domains[0] + /favicon.ico 重新下载。
+function iconBase(item) {
+  return normalizeName(item.name) || getHostname(item.domains?.[0]) || 'icon';
+}
 
-  const matched = existingFiles.find(f => f.startsWith(`${safeBase}.`));
-  if (matched) {
-    item.iconUrl = matched;
-    return true;
+// 在已下载文件列表里找该站点的图标文件名（name + 任意图片扩展名）
+function findLocalIcon(item, existingFiles) {
+  const base = iconBase(item);
+  return Object.values(ICON_MIME_TO_EXT)
+    .map(ext => `${base}.${ext}`)
+    .find(fileName => existingFiles.includes(fileName)) || null;
+}
+
+// 同步单个图标：本地已有则记录文件名；否则按 domains[0] + /favicon.ico 下载到固定文件名。
+async function syncIcon(item, existingFiles) {
+  const local = findLocalIcon(item, existingFiles);
+  if (local) {
+    iconFiles.set(item.id, local);
+    return false;
   }
-
-  const downloaded = await downloadIconFromUrl(item.iconUrl, safeBase);
+  const url = toAbsoluteUrl(item.domains?.[0]);
+  if (!url) {
+    console.warn(`无法拼接图标下载地址（缺少域名）: ${item.name}`);
+    return false;
+  }
+  const downloaded = await downloadIconFromUrl(url, iconBase(item));
   if (downloaded) {
-    item.iconUrl = downloaded;
+    iconFiles.set(item.id, downloaded);
     return true;
   }
-  console.warn(`无法同步图标，保留原 URL: ${item.iconUrl}`);
+  console.warn(`无法同步图标: ${item.name} <- ${url}`);
   return false;
 }
 
 async function syncRemoteIcons() {
-  const items = navigationItems.filter(it => it.iconUrl && /^https?:\/\//i.test(it.iconUrl));
-  if (items.length === 0) return false;
   await fs.mkdir(ICON_DIR, { recursive: true });
-  // 并行下载，避免多个远程图标串行时每个 5 秒超时拖慢启动
-  const results = await Promise.all(items.map(localizeIcon));
+  const existingFiles = await fs.readdir(ICON_DIR).catch(() => []);
+  // 只处理有域名的项（图标下载地址依赖域名）；并行避免每个 5 秒超时串行拖慢启动
+  const items = navigationItems.filter(it => it.domains?.length > 0);
+  if (items.length === 0) return false;
+  const results = await Promise.all(items.map(it => syncIcon(it, existingFiles)));
   return results.some(Boolean);
-}
-
-// 从站点域名获取 favicon（新增导航项且未指定图标时使用）
-async function downloadIcon(domains, name) {
-  if (!Array.isArray(domains) || domains.length === 0) return null;
-  const faviconUrl = toAbsoluteUrl(domains[0]);
-  if (!faviconUrl) return null;
-  const filenameBase = normalizeName(name) || getHostname(domains[0]);
-  return downloadIconFromUrl(faviconUrl, filenameBase);
 }
 
 async function loadNavigation() {
@@ -195,11 +209,13 @@ async function loadNavigation() {
   // 与「解码后的原始项」比较，避免编码值 vs 明文永远不同导致每次启动都回写
   const decodedSource = source.map((item, i) => decodeItem(item, i));
   const structureChanged = JSON.stringify(normalized) !== JSON.stringify(decodedSource);
+  // iconUrl 迁移：历史配置里保存了文件名/路径，需回写为留空（一次性）
+  const legacyIconUrl = source.some(item => item.iconUrl !== null && item.iconUrl !== undefined && item.iconUrl !== '');
   navigationItems = normalized;
 
   const iconsChanged = await syncRemoteIcons();
   // 仅在确实发生迁移/图标本地化时回写，避免每次启动都改写被 git 追踪的配置文件
-  if (structureChanged || iconsChanged) {
+  if (structureChanged || iconsChanged || legacyIconUrl) {
     await saveNavigation();
   }
 }
@@ -225,12 +241,21 @@ async function saveNavigation() {
 
 await loadNavigation();
 
+// 对外返回时附加 iconFile（实际落盘文件名），前端据此请求 /icons/<iconFile>。
+// iconUrl 恒为 null（下载地址由域名固定拼接），前端展示完全依赖 iconFile。
+function withIconFile(item) {
+  if (!item) return item;
+  return { ...item, iconFile: iconFiles.get(item.id) || null };
+}
+
 const navigationModel = {
   getAll() {
-    return [...navigationItems].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    return [...navigationItems]
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+      .map(withIconFile);
   },
   findById(id) {
-    return navigationItems.find(item => item.id === id) || null;
+    return withIconFile(navigationItems.find(item => item.id === id) || null);
   },
   async create(data) {
     const item = {
@@ -239,29 +264,45 @@ const navigationModel = {
       sortOrder: data.sortOrder || (navigationItems.length + 1),
       createdAt: data.createdAt || new Date().toISOString().replace('T', ' ').substring(0, 19),
     };
-    if (item.domains?.length > 0 && !item.iconUrl) {
-      item.iconUrl = await downloadIcon(item.domains, item.name);
-    } else {
-      await localizeIcon(item);
-    }
+    // iconUrl 留空：下载地址由域名 + /favicon.ico 固定拼接
+    item.iconUrl = null;
     navigationItems.push(item);
+    // 立即尝试下载一次（失败不影响创建，启动时还会重试）
+    if (item.domains?.length > 0) {
+      await fs.mkdir(ICON_DIR, { recursive: true });
+      const existingFiles = await fs.readdir(ICON_DIR).catch(() => []);
+      await syncIcon(item, existingFiles);
+    }
     await saveNavigation();
-    return item;
+    return withIconFile(item);
   },
   async update(id, patch) {
     const index = navigationItems.findIndex(item => item.id === id);
     if (index === -1) return null;
-    const updated = { ...navigationItems[index], ...patch, id };
-    // 只有显式传入远程 URL 时才重新本地化；编辑名称/域名不再重置已有图标
-    await localizeIcon(updated);
+    const old = navigationItems[index];
+    const updated = { ...old, ...patch, id };
+    // iconUrl 字段保留留空，不接受外部传入值（下载地址由域名固定拼接）
+    updated.iconUrl = null;
     navigationItems[index] = updated;
     await saveNavigation();
-    return updated;
+    // 名称/域名变化时删除旧文件名并重新下载（用更新前的 name 定位旧文件）
+    if (patch.name !== undefined || patch.domains !== undefined) {
+      if (iconFiles.has(id)) {
+        await fs.unlink(path.join(ICON_DIR, iconFiles.get(id))).catch(() => {});
+        iconFiles.delete(id);
+      }
+      if (updated.domains?.length > 0) {
+        await fs.mkdir(ICON_DIR, { recursive: true });
+        await syncIcon(updated, await fs.readdir(ICON_DIR).catch(() => []));
+      }
+    }
+    return withIconFile(updated);
   },
   async delete(id) {
     const index = navigationItems.findIndex(item => item.id === id);
     if (index === -1) return false;
     navigationItems.splice(index, 1);
+    iconFiles.delete(id);
     await saveNavigation();
     return true;
   },

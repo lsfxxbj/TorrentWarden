@@ -20,9 +20,6 @@
           placeholder="每行一个域名，第一个将用于跳转和获取图标"
         />
       </el-form-item>
-      <el-form-item label="图标 URL">
-        <el-input v-model="form.iconUrl" placeholder="可手动指定图标地址，留空自动获取" />
-      </el-form-item>
       <el-form-item label="Trackers">
         <el-input
           v-model="form.trackersText"
@@ -92,7 +89,6 @@ const form = ref({
   name: '',
   nickname: '',
   domainsText: '',
-  iconUrl: '',
   trackersText: '',
   openDate: '',
   closeDate: '',
@@ -119,14 +115,13 @@ function resetForm(item) {
     name: item.name,
     nickname: item.nickname || '',
     domainsText: Array.isArray(item.domains) ? item.domains.join('\n') : '',
-    iconUrl: item.iconUrl || '',
     trackersText: Array.isArray(item.trackers) ? item.trackers.join('\n') : '',
     openDate: item.openDate || '',
     closeDate: item.closeDate || '',
     online: item.online !== undefined ? item.online : false,
     owned: item.owned !== undefined ? item.owned : false,
   } : {
-    name: '', nickname: '', domainsText: '', iconUrl: '', trackersText: '',
+    name: '', nickname: '', domainsText: '', trackersText: '',
     openDate: '', closeDate: '', online: false, owned: false,
   };
 }
@@ -148,7 +143,6 @@ async function submitForm() {
       nickname: form.value.nickname,
       domains,
       trackers,
-      iconUrl: form.value.iconUrl || null,
       openDate: form.value.openDate || '',
       closeDate: form.value.closeDate || '',
       online: form.value.online,
