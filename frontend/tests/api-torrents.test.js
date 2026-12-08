@@ -115,3 +115,24 @@ describe('api/torrents 聚合接口', () => {
     expect(http.get).toHaveBeenCalledWith('/aggregate/cross-seed', { params });
   });
 });
+
+describe('api 路径段统一编码', () => {
+  it('特殊字符 instanceId / hash / 名称都经过 encodeURIComponent', async () => {
+    const weird = 'inst/a?b#c';
+    const weirdHash = 'hash/with?special#chars';
+    await api.getTorrents(weird);
+    await api.getTorrentFiles(weird, weirdHash);
+    await api.renameCategory(weird, 'a/b', 'c d');
+
+    expect(http.get).toHaveBeenNthCalledWith(1, `/instances/${encodeURIComponent(weird)}/torrents`);
+    expect(http.get).toHaveBeenNthCalledWith(
+      2,
+      `/instances/${encodeURIComponent(weird)}/torrents/${encodeURIComponent(weirdHash)}/files`,
+    );
+    expect(http.put).toHaveBeenNthCalledWith(
+      1,
+      `/instances/${encodeURIComponent(weird)}/categories/a%2Fb`,
+      { newName: 'c d' },
+    );
+  });
+});

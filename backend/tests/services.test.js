@@ -12,6 +12,8 @@ process.env.DATA_FILE = path.join(TMP, 'clients.json');
 process.env.CONFIG_FILE = path.join(TMP, 'settings.json');
 process.env.NAVIGATION_FILE = path.join(TMP, 'navigation.json');
 process.env.ICON_DIR = path.join(TMP, 'icons');
+// 启用保存根目录白名单，验证 createCategory 不会绕过 addTorrent/moveTorrents 的校验
+process.env.ALLOWED_SAVE_ROOTS = '/downloads';
 fs.writeFileSync(process.env.CONFIG_FILE, JSON.stringify({
   cache: { ttl: { fullTorrents: 20, summaryInstances: 20, summaryTracker: 20, crossSeed: 20 } },
 }));
@@ -90,9 +92,20 @@ function startQbServer(state, requests) {
       res.writeHead(200);
       res.end('5.3.0');
     } else if (pathname === '/api/v2/transfer/info') {
+      // 可插拔的闸门：用于构造「刷新在途时被缓存失效打断」的时序
+      if (state.transferGate) await state.transferGate;
       sendJson(res, state.transfer);
     } else if (pathname === '/api/v2/torrents/info') {
-      sendJson(res, state.torrents);
+      // 可插拔闸门：用于构造「实例 A 失效时，实例 B 的全量拉取仍在途」的时序
+      if (state.torrentsGate) await state.torrentsGate;
+      // qB 的 hashes 参数以 | 分隔；支持按哈希查询才能验证 by-hashes 的实时取数
+      const hashesParam = new URL(req.url, 'http://localhost').searchParams.get('hashes');
+      if (hashesParam) {
+        const wanted = new Set(hashesParam.split('|'));
+        sendJson(res, state.torrents.filter(t => wanted.has(t.hash)));
+      } else {
+        sendJson(res, state.torrents);
+      }
     } else if (pathname === '/api/v2/sync/maindata') {
       const rid = Number(new URL(req.url, 'http://localhost').searchParams.get('rid'));
       if (rid === 0) sendJson(res, { rid: 3, full_update: true, torrents: { [H1]: {} }, torrents_removed: [H3] });
@@ -231,6 +244,34 @@ test('torrentService: 动作、添加种子与文件/标签/限速写操作', as
   await assert.rejects(() => torrentService.replaceTrackers(ID_A, [H1], '', ''), err => err.status === 400);
 });
 
+test('torrentService: deleteData 只接受布尔值，不会误删本地文件', async () => {
+  const deleteRequests = () => requestsA.filter(r => r.url === '/api/v2/torrents/delete');
+
+  // 正常布尔值按原样下发，false 不能被转换成删除文件
+  const before = deleteRequests().length;
+  assert.deepEqual(await torrentService.performAction(ID_A, 'remove', [H1], false), { ok: true });
+  assert.deepEqual(await torrentService.performAction(ID_A, 'remove', [H1], true), { ok: true });
+  const sent = deleteRequests();
+  assert.equal(sent.length, before + 2);
+  assert.ok(sent[before].body.includes('deleteFiles=false'));
+  assert.ok(sent[before + 1].body.includes('deleteFiles=true'));
+
+  // 未提供 / null 视为不删除
+  assert.deepEqual(await torrentService.performAction(ID_A, 'remove', [H1]), { ok: true });
+  assert.deepEqual(await torrentService.performAction(ID_A, 'remove', [H1], null), { ok: true });
+  assert.ok(deleteRequests().at(-1).body.includes('deleteFiles=false'));
+
+  // 非布尔值（尤其字符串 "false"）一律 400，且在到达下载器之前就被拦截
+  const countBeforeReject = deleteRequests().length;
+  for (const bad of ['false', 'true', '0', 1, [], {}]) {
+    await assert.rejects(
+      () => torrentService.performAction(ID_A, 'remove', [H1], bad),
+      err => err.status === 400,
+    );
+  }
+  assert.equal(deleteRequests().length, countBeforeReject, '非法 deleteData 不应发出删除请求');
+});
+
 test('torrentService: 分类与标签管理', async () => {
   assert.deepEqual(await torrentService.getCategories(ID_A), stateA.categories);
   assert.equal(await torrentService.createCategory(ID_A, 'new-cat', '/downloads/new'), '');
@@ -260,13 +301,55 @@ test('aggregateService: 增量聚合与按哈希查询', async () => {
     { instanceId: ID_OFF, hashes: [H1] },
     { instanceId: ID_A, hashes: [] },
   ]);
-  assert.equal(byHash.length, 1);
-  assert.equal(byHash[0].uniqueKey, `${ID_A}:${H1}`);
-  assert.equal(byHash[0].instanceName, 'qb-a');
-  await assert.rejects(
-    () => aggregateService.getByHashes([{ instanceId: ID_BAD, hashes: [H1] }]),
-    /status code 500/,
-  );
+  assert.equal(byHash.errors.length, 0);
+  assert.equal(byHash.torrents.length, 1);
+  assert.equal(byHash.torrents[0].uniqueKey, `${ID_A}:${H1}`);
+  assert.equal(byHash.torrents[0].instanceName, 'qb-a');
+});
+
+test('aggregateService: by-hashes 单实例故障返回部分数据与 errors，不再整体 500', async () => {
+  const mixed = await aggregateService.getByHashes([
+    { instanceId: ID_A, hashes: [H1] },
+    { instanceId: ID_BAD, hashes: [H1] },
+    { instanceId: ID_OFF, hashes: [H1] },
+  ]);
+  assert.equal(mixed.torrents.length, 1, '正常实例的数据不能被故障实例拖垮');
+  assert.equal(mixed.torrents[0].instanceId, ID_A);
+  assert.equal(mixed.errors.length, 1);
+  assert.equal(mixed.errors[0].instanceId, ID_BAD);
+  assert.ok(mixed.errors[0].message);
+
+  const onlyBad = await aggregateService.getByHashes([{ instanceId: ID_BAD, hashes: [H1] }]);
+  assert.deepEqual(onlyBad.torrents, []);
+  assert.equal(onlyBad.errors.length, 1, '仅失败实例时也应正常返回而不是抛 500');
+});
+
+test('aggregateService: by-hashes 直连下载器实时取数，缓存窗口内新增种子不丢失', async () => {
+  const H_NEW = 'f'.repeat(40);
+  // 先填充全量快照缓存：旧实现会从这份 30s 快照里过滤，查不到之后新增的种子
+  await aggregateService.getTorrentsWithCache(instanceModel.findById(ID_A));
+  const hashQueries = () => requestsA.filter(r => r.url.startsWith('/api/v2/torrents/info?hashes='));
+  const before = hashQueries().length;
+  try {
+    stateA.torrents.push(torrent(H_NEW, 'fresh', 123, 'http://tracker-a/announce'));
+    const result = await aggregateService.getByHashes([{ instanceId: ID_A, hashes: [H_NEW] }]);
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.torrents.length, 1, 'TTL 内新增的种子必须能实时查到');
+    assert.equal(result.torrents[0].name, 'fresh');
+    assert.ok(hashQueries().slice(before).some(r => r.url.includes(`hashes=${H_NEW}`)),
+      '应发出带 hashes 参数的实时查询，而不是从缓存快照过滤');
+
+    // 超过阈值的 hash 退化为实时全量拉取，避免把超长查询串拼进 GET 请求行
+    const manyHashes = Array.from({ length: 201 }, (_, i) => i.toString(16).padStart(40, '0'));
+    const allInfoBefore = requestsA.filter(r => r.url === '/api/v2/torrents/info').length;
+    const bulk = await aggregateService.getByHashes([{ instanceId: ID_A, hashes: [...manyHashes, H_NEW] }]);
+    assert.ok(bulk.torrents.some(t => t.hash === H_NEW), '大批量查询仍能拿到新增种子');
+    assert.ok(requestsA.slice(allInfoBefore).some(r => r.url === '/api/v2/torrents/info'),
+      '超过阈值应退化为实时全量拉取');
+  } finally {
+    stateA.torrents = stateA.torrents.filter(t => t.hash !== H_NEW);
+    aggregateService.invalidateInstanceCache(ID_A);
+  }
 });
 
 test('aggregateService: getSummary 缓存与 Tracker 统计', async () => {
@@ -360,5 +443,249 @@ test('aggregateService: 全部实例失败时返回 error 而不是空数据', a
       clientFactory.invalidateClient(inst.id);
     }
     aggregateService.invalidateAllCache();
+  }
+});
+
+test('torrentService: createCategory 复用保存路径白名单并校验名称', async () => {
+  const createCalls = () => requestsA.filter(r => r.url === '/api/v2/torrents/createCategory').length;
+  const before = createCalls();
+  assert.equal(await torrentService.createCategory(ID_A, 'ok-cat', '/downloads/ok-cat'), '');
+  assert.equal(await torrentService.createCategory(ID_A, 'no-path'), '');
+  assert.equal(createCalls(), before + 2);
+
+  // 白名单外 / 父目录跳转 / CRLF / 非字符串路径、以及非法名称一律 400
+  for (const [name, savePath] of [
+    ['bad1', '/etc/evil'],
+    ['bad2', '/downloads/../etc'],
+    ['bad3', '/downloads/a\r\nInjected: 1'],
+    ['bad4', 123],
+    ['', '/downloads/ok'],
+    [123, '/downloads/ok'],
+    ['x'.repeat(101), '/downloads/ok'],
+    ['bad5\r\n', '/downloads/ok'],
+  ]) {
+    await assert.rejects(
+      () => torrentService.createCategory(ID_A, name, savePath),
+      err => err.status === 400,
+    );
+  }
+  assert.equal(createCalls(), before + 2, '非法参数不应到达下载器');
+});
+
+test('torrentService: 所有种子写操作成功后失效聚合缓存，读操作不失效', async () => {
+  const original = aggregateService.invalidateInstanceCache;
+  const calls = [];
+  aggregateService.invalidateInstanceCache = function (id) {
+    calls.push(id);
+    return original.call(this, id);
+  };
+  try {
+    calls.length = 0;
+    await torrentService.getTorrentsForInstance(ID_A);
+    await torrentService.getCategories(ID_A);
+    assert.equal(calls.length, 0, '读操作不应触发缓存失效');
+
+    const writes = [
+      () => torrentService.performAction(ID_A, 'start', [H1]),
+      () => torrentService.addTorrent(ID_A, { urls: 'magnet:?xt=urn:btih:' + H1 }),
+      () => torrentService.setFilePriority(ID_A, H1, [0], 'high'),
+      () => torrentService.setFileWanted(ID_A, H1, [0], true),
+      () => torrentService.setFilesOptions(ID_A, H1, [{ index: 0, priority: 'normal' }]),
+      () => torrentService.setTorrentTags(ID_A, H1, ['tag1']),
+      () => torrentService.setTorrentLimits(ID_A, H1, 100, 200),
+      () => torrentService.moveTorrents(ID_A, [H1], '/downloads/moved'),
+      () => torrentService.replaceTrackers(ID_A, [H1], 'http://old/announce', 'http://new/announce'),
+      () => torrentService.createCategory(ID_A, 'cache-cat', '/downloads/cache-cat'),
+      () => torrentService.renameCategory(ID_A, 'cache-cat', 'cache-cat2'),
+      () => torrentService.deleteCategory(ID_A, 'cache-cat2'),
+      () => torrentService.createTag(ID_A, 'cache-tag'),
+      () => torrentService.renameTag(ID_A, 'cache-tag', 'cache-tag2'),
+      () => torrentService.deleteTag(ID_A, 'cache-tag2'),
+    ];
+    for (const write of writes) {
+      calls.length = 0;
+      await write();
+      assert.deepEqual(calls, [ID_A], '每个写操作都应失效对应实例的聚合缓存');
+    }
+  } finally {
+    aggregateService.invalidateInstanceCache = original;
+    aggregateService.invalidateAllCache();
+  }
+});
+
+test('aggregateService: 在途刷新被失效打断后，统计仍能立即重新刷新', async () => {
+  const { updateConfig, getConfig } = await import('../src/utils/config.js');
+  const oldTtl = getConfig().cache.ttl.summaryInstances;
+  updateConfig({ cache: { ttl: { summaryInstances: 60000 } } });
+  aggregateService.invalidateAllCache();
+  const transferCalls = () => requestsA.filter(r => r.url === '/api/v2/transfer/info').length;
+  let release;
+  stateA.transferGate = new Promise(r => { release = r; });
+  try {
+    const start = transferCalls();
+    const inflight = aggregateService.getSummary();
+    // 等请求真正发出（被闸门挂住），再模拟写操作触发缓存失效
+    for (let i = 0; i < 50 && transferCalls() === start; i++) {
+      await new Promise(r => setTimeout(r, 2));
+    }
+    assert.equal(transferCalls(), start + 1, '应已发出一次在途统计刷新');
+    aggregateService.invalidateInstanceCache(ID_A);
+    release();
+    await inflight;
+
+    const after = transferCalls();
+    await aggregateService.getSummary();
+    for (let i = 0; i < 50 && transferCalls() === after; i++) {
+      await new Promise(r => setTimeout(r, 2));
+    }
+    assert.ok(transferCalls() > after, '失效后不得卡在 refreshing，统计必须能重新拉取');
+  } finally {
+    stateA.transferGate = null;
+    release?.();
+    updateConfig({ cache: { ttl: { summaryInstances: oldTtl } } });
+    aggregateService.invalidateAllCache();
+  }
+});
+
+test('aggregateService: 单实例失效不丢弃其它实例在途的全量拉取结果', async () => {
+  const { updateConfig, getConfig } = await import('../src/utils/config.js');
+  const oldTtl = getConfig().cache.ttl.fullTorrents;
+  updateConfig({ cache: { ttl: { fullTorrents: 60000 } } });
+  aggregateService.invalidateAllCache();
+
+  let releaseA;
+  let releaseB;
+  stateA.torrentsGate = new Promise(r => { releaseA = r; });
+  stateB.torrentsGate = new Promise(r => { releaseB = r; });
+  const infoCount = list => list.filter(r => r.url === '/api/v2/torrents/info').length;
+
+  try {
+    const startA = infoCount(requestsA);
+    const startB = infoCount(requestsB);
+    const pA = aggregateService.getTorrentsWithCache(instanceModel.findById(ID_A));
+    const pB = aggregateService.getTorrentsWithCache(instanceModel.findById(ID_B));
+    for (let i = 0; i < 100 && (infoCount(requestsA) === startA || infoCount(requestsB) === startB); i++) {
+      await new Promise(r => setTimeout(r, 2));
+    }
+    assert.ok(infoCount(requestsA) > startA && infoCount(requestsB) > startB,
+      '两个实例的全量拉取都应已发出并挂住');
+
+    // 只失效 A：旧实现的全局 cacheGeneration++ 会把 B 的在途结果一并丢弃
+    aggregateService.invalidateInstanceCache(ID_A);
+    releaseA();
+    releaseB();
+    await Promise.all([pA, pB]);
+
+    const beforeB = infoCount(requestsB);
+    await aggregateService.getTorrentsWithCache(instanceModel.findById(ID_B));
+    assert.equal(infoCount(requestsB), beforeB, 'B 的代次未变，在途结果应写回缓存');
+
+    const beforeA = infoCount(requestsA);
+    await aggregateService.getTorrentsWithCache(instanceModel.findById(ID_A));
+    assert.ok(infoCount(requestsA) > beforeA, 'A 的缓存已失效，应重新拉取');
+  } finally {
+    stateA.torrentsGate = null;
+    stateB.torrentsGate = null;
+    releaseA?.();
+    releaseB?.();
+    updateConfig({ cache: { ttl: { fullTorrents: oldTtl } } });
+    aggregateService.invalidateAllCache();
+  }
+});
+
+test('aggregateService: getSummary 上报部分实例失败的 partial / errors', async () => {
+  aggregateService.invalidateAllCache();
+  try {
+    const summary = await aggregateService.getSummary();
+    assert.equal(summary.partial, true, 'ID_BAD 恒返回 500，应标记为部分数据');
+    assert.ok(summary.errors.some(e => e.instanceId === ID_BAD));
+    assert.equal(summary.instances.length, 2, '成功实例的统计仍要正常返回');
+  } finally {
+    aggregateService.invalidateAllCache();
+  }
+});
+
+test('aggregateService: 辅种搜索在种子缺 name 时不再抛 TypeError', async () => {
+  aggregateService.invalidateAllCache();
+  const noName = torrent('9'.repeat(40), undefined, 4096, 'http://tracker-a/announce');
+  stateA.torrents.push(noName);
+  try {
+    const result = await aggregateService.getCrossSeed({ search: 'SHARED' });
+    assert.ok(!result.error, '缺 name 不应让搜索抛 TypeError 并写入错误状态');
+    assert.ok(result.items.some(i => i.name === 'shared'), '搜索仍应命中正常种子');
+  } finally {
+    stateA.torrents = stateA.torrents.filter(t => t.hash !== noName.hash);
+    aggregateService.invalidateAllCache();
+  }
+});
+
+test('torrentService: tracker 注入与内网/非法协议种子链接一律返回 400', async () => {
+  const cases = [
+    ['http://old/announce\r\nhttp://evil/announce', 'http://new/announce'],
+    ['http://old/announce', 'javascript://evil'],
+    ['http://old/announce', ''],
+    ['http://old/announce', 123],
+    [42, 'http://new/announce'],
+  ];
+  for (const [oldTracker, newTracker] of cases) {
+    await assert.rejects(
+      () => torrentService.replaceTrackers(ID_A, [H1], oldTracker, newTracker),
+      err => err.status === 400,
+    );
+  }
+  // 合法 tracker（含 udp）仍能正常下发
+  assert.deepEqual(
+    await torrentService.replaceTrackers(ID_A, [H1], 'http://old/announce', 'udp://new:80/announce'),
+    { ok: true },
+  );
+
+  for (const urls of ['http://127.0.0.1/x.torrent', 'ftp://a.com/x.torrent']) {
+    await assert.rejects(
+      () => torrentService.addTorrent(ID_A, { urls }),
+      err => err.status === 400,
+    );
+  }
+  // magnet 不受出站目标校验影响
+  assert.deepEqual(await torrentService.addTorrent(ID_A, { urls: 'magnet:?xt=urn:btih:' + H1 }), { ok: true });
+});
+
+test('navigationService: 全部实例不可达时保留旧统计并上报 allFailed', async () => {
+  const { default: navigationModel } = await import('../src/models/navigation.model.js');
+  const { refreshNavigationStats, getNavigationWithStats, getNavigationStatsMeta } =
+    await import('../src/services/navigation.service.js');
+
+  const created = await navigationModel.create({
+    name: 'tracker-a-site', nickname: '', domains: ['tracker-a'], trackers: [],
+    openDate: '', closeDate: '', online: false, owned: false,
+  });
+  const original = instanceModel.getAll().map(i => ({ id: i.id, port: i.port }));
+
+  try {
+    aggregateService.invalidateAllCache();
+    await refreshNavigationStats();
+    const before = getNavigationWithStats().find(i => i.id === created.id);
+    assert.ok(before.seedCount > 0, '正常刷新应统计到 tracker-a 的种子');
+
+    // 所有实例指向不可达端口：旧实现会 statsCache.clear() 后写全 0，页面误显示「暂无数据」
+    for (const inst of original) {
+      await instanceModel.update(inst.id, { port: 1 });
+      clientFactory.invalidateClient(inst.id);
+    }
+    aggregateService.invalidateAllCache();
+    await refreshNavigationStats();
+
+    const meta = getNavigationStatsMeta();
+    assert.equal(meta.allFailed, true);
+    assert.ok(meta.errors.length > 0);
+    const after = getNavigationWithStats().find(i => i.id === created.id);
+    assert.equal(after.seedCount, before.seedCount, '全失败时不得把上一次的有效统计清零');
+  } finally {
+    for (const inst of original) {
+      await instanceModel.update(inst.id, { port: inst.port });
+      clientFactory.invalidateClient(inst.id);
+    }
+    await navigationModel.delete(created.id);
+    aggregateService.invalidateAllCache();
+    await refreshNavigationStats(); // 复位 meta，避免影响后续用例
   }
 });

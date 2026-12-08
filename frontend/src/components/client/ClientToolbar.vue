@@ -277,8 +277,11 @@ async function handleManualRefresh() {
   if (!instancesStore.currentId) return;
   manualRefreshing.value = true;
   try {
-    await torrentsStore.fetchTorrents(instancesStore.currentId, true, true);
-    ElMessage.success('刷新成功');
+    // fetchTorrents 失败时返回 false（不抛错），旧实现无条件弹「刷新成功」。
+    // undefined 表示请求已被新视图取代或取消，此时也不应提示。
+    const result = await torrentsStore.fetchTorrents(instancesStore.currentId, true, true);
+    if (result === false) ElMessage.warning('刷新失败，请检查实例连接后重试');
+    else if (result === true) ElMessage.success('刷新成功');
   } catch (e) {
     // 错误已由拦截器处理
   } finally {

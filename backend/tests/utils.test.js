@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 
 import { rot13, encodeField, decodeField } from '../src/utils/rot13.js';
-import { mapWithConcurrency } from '../src/utils/concurrency.js';
-import { isPrivateAddress, isValidUrlBase, validateTorrentLinks } from '../src/utils/url-guard.js';
+import { mapWithConcurrency, mapWithConcurrencySettled } from '../src/utils/concurrency.js';
+import {
+  isPrivateAddress, isValidUrlBase, validateTorrentLinks,
+  validateTorrentLinksAsync, validateTrackerUrl,
+} from '../src/utils/url-guard.js';
 
 // crypto.js 在模块顶层读取 APP_SECRET，必须在动态 import 前设置，避免碰项目里的真实密钥文件
 process.env.APP_SECRET = 'c'.repeat(64);
@@ -103,4 +106,85 @@ test('url-guard：私有地址、urlBase 与种子链接校验', () => {
     'magnet:?xt=urn:btih:abc\nhttps://a.com/x.torrent');
   assert.throws(() => validateTorrentLinks('ftp://a.com/x'), /仅支持 http\/https\/magnet/);
   assert.throws(() => validateTorrentLinks('https://u:p@a.com/x'), /不允许包含用户名密码/);
+});
+
+test('mapWithConcurrencySettled：等待在途任务收尾并返回成功/失败明细', async () => {
+  const items = Array.from({ length: 10 }, (_, i) => i);
+  const { results, succeeded, failed } = await mapWithConcurrencySettled(items, async i => {
+    // 让所有任务先进入在途状态，验证「失败后其余写仍会收尾」而不是被丢弃
+    await new Promise(r => setTimeout(r, 2));
+    if (i === 2 || i === 5) throw new Error(`fail-${i}`);
+    return i * 10;
+  }, 10);
+
+  assert.deepEqual(failed.map(f => f.index), [2, 5], '每个失败都要定位到输入索引');
+  assert.deepEqual(succeeded.map(s => s.index), [0, 1, 3, 4, 6, 7, 8, 9]);
+  assert.equal(results[0], 0);
+  assert.equal(results[9], 90);
+  assert.equal(results[2], undefined, '失败项不写入结果数组');
+  assert.deepEqual(await mapWithConcurrencySettled([], async x => x), { results: [], succeeded: [], failed: [] });
+});
+
+test('mapWithConcurrency：失败时错误对象携带部分成功明细', async () => {
+  let err;
+  try {
+    await mapWithConcurrency([1, 2, 3, 4], async i => {
+      await new Promise(r => setTimeout(r, 1));
+      if (i === 3) throw new Error('boom');
+      return i * 2;
+    }, 4);
+  } catch (e) {
+    err = e;
+  }
+  assert.match(err.message, /boom/);
+  assert.equal(err.failed.length, 1);
+  assert.equal(err.failed[0].error.message, 'boom');
+  assert.ok(err.succeeded.length >= 1, '应记录已生效的任务，避免上层盲目整批重试');
+  assert.deepEqual(err.partialResults[0], 2);
+});
+
+test('crypto：旧 enc 格式损坏时明确抛错，不再把密文当明文返回', () => {
+  assert.throws(() => decrypt('enc:only-two-fields'), /格式损坏/);
+  assert.throws(() => decrypt('enc:'), /格式损坏/);
+  assert.throws(() => decrypt('enc2:bad'), /字段数不正确/);
+});
+
+test('url-guard：字面量内网地址被拒绝，allowPrivate 开关可放行', () => {
+  for (const url of ['http://127.0.0.1/x', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/x']) {
+    assert.throws(() => validateTorrentLinks(url), /内网或保留地址/);
+  }
+  assert.equal(
+    validateTorrentLinks('http://127.0.0.1/x', { allowPrivate: true }),
+    'http://127.0.0.1/x',
+    '内网部署可通过开关放行',
+  );
+  assert.equal(validateTorrentLinks('https://a.com/x.torrent'), 'https://a.com/x.torrent', '域名不应在同步阶段被误拒');
+  assert.throws(() => validateTorrentLinks('https://a.com/x\rInjected: 1'), /非法控制字符/);
+});
+
+test('url-guard：严格异步校验接入 assertPublicTarget，allowPrivate 跳过 DNS', async () => {
+  // allowPrivate=true 时不触发 DNS 解析，适合纯内网 / 离线部署
+  assert.equal(
+    await validateTorrentLinksAsync('magnet:?xt=urn:btih:abc\nhttp://127.0.0.1/x', { allowPrivate: true }),
+    'magnet:?xt=urn:btih:abc\nhttp://127.0.0.1/x',
+  );
+  await assert.rejects(
+    () => validateTorrentLinksAsync('http://127.0.0.1/x'),
+    /不允许为内网或保留地址/,
+  );
+});
+
+test('url-guard：tracker 地址协议白名单与 CRLF 注入防护', () => {
+  assert.equal(validateTrackerUrl('http://t/announce'), 'http://t/announce');
+  assert.equal(validateTrackerUrl('udp://tracker.example.com:80/announce'), 'udp://tracker.example.com:80/announce');
+  assert.equal(validateTrackerUrl('  https://t/announce  '), 'https://t/announce');
+  for (const bad of [
+    'file:///etc/passwd',
+    'http://t/announce\r\nhttp://evil/announce',
+    'http://u:p@t/announce',
+    'http://',
+    '',
+  ]) {
+    assert.throws(() => validateTrackerUrl(bad), /tracker 地址/);
+  }
 });

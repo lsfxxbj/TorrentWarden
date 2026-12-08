@@ -51,3 +51,36 @@ export function downloadJson(filename, value) {
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+// ==================== 导航 URL 与导入校验 ====================
+
+// 外链跳转只接受 http/https：旧实现仅检查「scheme + //」，
+// javascript: / data: / file: 等协议会被 window.open 直接执行或打开本地文件。
+// 裸域名补 https 兜底，与 navigation.model.js 的 toAbsoluteUrl 保持一致。
+export function safeExternalUrl(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+  let url;
+  try {
+    url = new URL(candidate);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  if (url.username || url.password) return null;
+  return url.href;
+}
+
+// 与后端 navigation.controller.js 的 extractImportItems 保持一致的包装对象识别，
+// 供导入前的预览计数使用（避免把导出数据对象误判为 0 项）。
+export function extractImportItems(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== 'object') return null;
+  for (const key of ['config', 'items', 'data', 'navigation']) {
+    if (Array.isArray(payload[key])) return payload[key];
+  }
+  return null;
+}
+
+export const MAX_IMPORT_SIZE = 5 * 1024 * 1024;

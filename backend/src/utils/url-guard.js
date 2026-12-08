@@ -99,15 +99,72 @@ export function assertRedirectTarget(options) {
   if (options.auth) throw new Error('重定向不允许包含凭据');
 }
 
-// 种子链接：只允许 magnet / http / https，拒绝 userinfo 与任意其他协议
-export function validateTorrentLinks(urls) {
+// 种子链接：只允许 magnet / http / https，拒绝 userinfo、控制字符与任意其他协议。
+// 同步版本只能识别「字面量 IP」是否内网；域名是否指向内网 / 云元数据需要 DNS 解析，
+// 由下面的 validateTorrentLinksAsync 接 assertPublicTarget 完成。
+// allowPrivate=true 用于「下载器与源站都在内网」的部署，由环境变量开关控制。
+export function validateTorrentLinks(urls, { allowPrivate = false } = {}) {
   const lines = String(urls || '').split('\n').map(s => s.trim()).filter(Boolean);
   for (const line of lines) {
     if (/^magnet:/i.test(line)) continue;
     if (!/^https?:\/\//i.test(line)) throw new Error('链接仅支持 http/https/magnet 协议');
+    if (/[\r\0]/.test(line)) throw new Error('链接包含非法控制字符');
     if (/^https?:\/\/[^/]*@/i.test(line)) throw new Error('链接不允许包含用户名密码');
+    if (allowPrivate) continue;
+    let parsed;
+    try {
+      parsed = new URL(line);
+    } catch {
+      throw new Error('链接格式无效');
+    }
+    const host = parsed.hostname.replace(/^\[|\]$/g, '');
+    if (net.isIP(host) && isPrivateAddress(host)) {
+      throw new Error(`链接目标不允许为内网或保留地址: ${host}`);
+    }
   }
   return lines.join('\n');
+}
+
+/**
+ * 种子链接的严格校验：在同步格式校验之上，逐条走 assertPublicTarget 做 DNS 解析，
+ * 防止用域名把下载请求引到内网 / 云元数据（169.254.169.254）。
+ * allowPrivate=true 时只保留格式校验，兼容纯内网部署。
+ */
+export async function validateTorrentLinksAsync(urls, { allowPrivate = false } = {}) {
+  const normalized = validateTorrentLinks(urls, { allowPrivate: true });
+  for (const line of normalized.split('\n').filter(Boolean)) {
+    if (/^magnet:/i.test(line)) continue;
+    await assertPublicTarget(line, { allowPrivate });
+  }
+  return normalized;
+}
+
+// Tracker 地址会被拼进 Transmission 的 tracker_list（换行即新条目）或 qB 的 urls
+// 参数（CR/LF 可注入额外 tracker），必须逐条做协议白名单 + 控制字符校验。
+// BT tracker 除 http/https 外还常用 udp，不能套用导航站点「仅 http/https」的规则。
+const TRACKER_PROTOCOLS = new Set(['http:', 'https:', 'udp:']);
+
+export function validateTrackerUrl(value, label = 'tracker 地址') {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error(`${label}不能为空`);
+  }
+  const raw = value.trim();
+  if (/[\r\n\0]/.test(raw)) {
+    throw new Error(`${label}不能包含换行符或控制字符`);
+  }
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`${label}格式无效`);
+  }
+  if (!TRACKER_PROTOCOLS.has(parsed.protocol)) {
+    throw new Error(`${label}仅支持 http/https/udp 协议`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error(`${label}不允许包含用户名密码`);
+  }
+  return raw;
 }
 
 // urlBase 会直接拼进 baseURL，必须是干净的路径片段

@@ -181,6 +181,114 @@ test('Transmission: 限速写入设置 limited 开关且用 kB/s，回读结合�
   }
 });
 
+test('Transmission: 文件优先级/wanted 写入使用官方索引数组参数', async () => {
+  const setCalls = [];
+  const files = [
+    { name: 'a.bin', length: 100, bytesCompleted: 100 },
+    { name: 'b.bin', length: 100, bytesCompleted: 0 },
+    { name: 'c.bin', length: 100, bytesCompleted: 0 },
+  ];
+  // Transmission 文件优先级数值：low=-1, normal=0, high=1
+  const fileStats = [
+    { priority: 0, wanted: true },
+    { priority: 0, wanted: true },
+    { priority: 1, wanted: false },
+  ];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = JSON.parse((await readBody(req)).toString() || '{}');
+    if (body.method === 'session-get') {
+      res.writeHead(409, { 'X-Transmission-Session-Id': 'sid-1' });
+      res.end('conflict');
+    } else if (body.method === 'torrent-get') {
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        result: 'success',
+        arguments: { torrents: [{ id: 1, hashString: 'h1', files, fileStats }] },
+      }));
+    } else if (body.method === 'torrent-set') {
+      setCalls.push(body.arguments);
+      // 模拟客户端按参数落库，供后续 getFiles 回读断言
+      for (const [key, indices] of Object.entries(body.arguments)) {
+        if (!Array.isArray(indices)) continue;
+        for (const i of indices) {
+          if (!fileStats[i]) continue;
+          if (key === 'files-wanted') fileStats[i].wanted = true;
+          else if (key === 'files-unwanted') fileStats[i].wanted = false;
+          else if (key === 'priority-low') fileStats[i].priority = -1;
+          else if (key === 'priority-normal') fileStats[i].priority = 0;
+          else if (key === 'priority-high') fileStats[i].priority = 1;
+        }
+      }
+      res.writeHead(200);
+      res.end(JSON.stringify({ result: 'success', arguments: {} }));
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  // 规范：空数组代表「所有文件」，未使用的分组必须整个省略
+  const assertNoEmptyGroup = (args) => {
+    for (const key of ['files-wanted', 'files-unwanted', 'priority-low', 'priority-normal', 'priority-high']) {
+      if (key in args) assert.ok(args[key].length > 0, `${key} 不能下发空数组`);
+    }
+  };
+
+  try {
+    const client = new TransmissionClient(trConfig(port));
+
+    // 1. 设置低优先级：应下发索引数组，而不是 torrent-get 的只读字段 files
+    await client.setFilePriority('h1', [0], 'low');
+    assert.equal(setCalls.length, 1);
+    const lowArgs = setCalls[0];
+    assert.equal('files' in lowArgs, false, '不能把 files 当写入参数（旧实现会静默失效）');
+    assert.deepEqual(lowArgs['priority-low'], [0]);
+    assert.deepEqual(lowArgs['files-wanted'], [0]);
+    assertNoEmptyGroup(lowArgs);
+    const afterLow = await client.getFiles('h1');
+    assert.equal(afterLow[0].priority, 'low');
+    assert.equal(afterLow[0].wanted, true);
+
+    // 2. 只取消下载，不应顺带重写优先级
+    setCalls.length = 0;
+    await client.setFileWanted('h1', [1], false);
+    assert.equal(setCalls.length, 1);
+    assert.deepEqual(setCalls[0]['files-unwanted'], [1]);
+    assert.equal('priority-normal' in setCalls[0], false);
+    assert.equal('files' in setCalls[0], false);
+    assert.equal((await client.getFiles('h1'))[1].wanted, false);
+
+    // 3. 混合批量：skip / high / normal 各自落到正确的组
+    setCalls.length = 0;
+    await client.setFilesOptions('h1', [
+      { index: 0, priority: 'skip' },
+      { index: 1, priority: 'high' },
+      { index: 2, priority: 'normal' },
+    ]);
+    assert.equal(setCalls.length, 1);
+    const mixed = setCalls[0];
+    assert.deepEqual(mixed['files-unwanted'], [0]);
+    assert.deepEqual(mixed['files-wanted'], [1, 2]);
+    assert.deepEqual(mixed['priority-high'], [1]);
+    assert.deepEqual(mixed['priority-normal'], [2]);
+    assert.equal('priority-low' in mixed, false);
+    assert.equal('files' in mixed, false);
+    assertNoEmptyGroup(mixed);
+    const afterMixed = await client.getFiles('h1');
+    assert.equal(afterMixed[0].wanted, false, 'skip 应取消下载且保持原优先级');
+    assert.equal(afterMixed[1].priority, 'high');
+    assert.equal(afterMixed[1].wanted, true, '重新选择优先级应恢复下载');
+    assert.equal(afterMixed[2].priority, 'normal');
+
+    // 4. 越界索引不产生写请求，避免空数组被解释成「所有文件」
+    setCalls.length = 0;
+    await client.setFilePriority('h1', [99], 'high');
+    assert.equal(setCalls.length, 0);
+  } finally {
+    server.close();
+  }
+});
+
 test('Transmission: 替换 tracker 使用官方 tracker_list 而非废弃的 trackerReplace', async () => {
   const setCalls = [];
   const stats = [
@@ -789,6 +897,298 @@ test('qBittorrent: 仅 URL 添加种子时携带 urls 与 savepath', async () =>
     assert.ok(body.includes(magnet));
     assert.ok(body.includes('savepath'));
     assert.ok(body.includes('/downloads/incoming'));
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 版本探测失败时拒绝写入、读路径保守降级且失败可自愈', async () => {
+  let versionCalls = 0;
+  const filePrioCalls = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = await readBody(req);
+    if (qbLogin(req, res)) return;
+    if (req.url === '/api/v2/app/version') {
+      versionCalls++;
+      // 前两次失败，用于验证「读路径降级」；第三次起恢复，验证不永久缓存失败
+      if (versionCalls <= 2) {
+        res.writeHead(500);
+        res.end('down');
+      } else {
+        res.writeHead(200);
+        res.end('4.6.0');
+      }
+    } else if (req.url.startsWith('/api/v2/torrents/files')) {
+      sendJson(res, [{ index: 0, name: 'a', priority: 6, progress: 1 }]);
+    } else if (req.url === '/api/v2/torrents/filePrio') {
+      filePrioCalls.push(parseParams(body));
+      res.writeHead(200);
+      res.end('Ok.');
+    } else {
+      res.writeHead(200);
+      res.end('{}');
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+
+    // 1. 探测失败：写操作明确拒绝，绝不按 v5 猜测把 4.x 客户端的优先级写坏
+    await assert.rejects(
+      () => client.setFilePriority(TEST_HASH, [0], 'normal'),
+      /无法确定 qBittorrent 版本/,
+    );
+    assert.equal(filePrioCalls.length, 0, '版本未知时不应下发任何 filePrio 请求');
+
+    // 2. 读路径退回保守映射：文件列表仍可见，6 不再被猜成 normal/high
+    const files = await client.getFiles(TEST_HASH);
+    assert.equal(files.length, 1);
+    assert.equal(files[0].priority, 'normal', '保守映射只把 0 判为 skip，其余一律 normal');
+
+    // 3. 失败未被永久缓存：重新探测成功后按 4.x 写入 normal=2（不是 v5 的 6）
+    await client.setFilePriority(TEST_HASH, [0], 'normal');
+    assert.equal(filePrioCalls.length, 1);
+    assert.equal(filePrioCalls[0].get('priority'), '2');
+    assert.ok(versionCalls >= 3, '探测失败后必须允许重新探测');
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: setTags 用差集实现替换语义，并拒绝含逗号的标签', async () => {
+  const calls = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = await readBody(req);
+    calls.push({ url: req.url, params: parseParams(body) });
+    if (qbLogin(req, res)) return;
+    if (req.url.startsWith('/api/v2/torrents/info')) {
+      sendJson(res, [{ hash: TEST_HASH, name: 't', tags: 'old,keep' }]);
+    } else {
+      res.writeHead(200);
+      res.end('Ok.');
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+
+    calls.length = 0;
+    await client.setTags(TEST_HASH, ['keep', 'new']);
+    const added = calls.find(c => c.url === '/api/v2/torrents/addTags');
+    const removed = calls.find(c => c.url === '/api/v2/torrents/removeTags');
+    assert.equal(added.params.get('tags'), 'new', '只添加新增标签');
+    assert.equal(removed.params.get('tags'), 'old', '移除不再需要的标签');
+    assert.ok(calls.findIndex(c => c.url === '/api/v2/torrents/addTags') <
+      calls.findIndex(c => c.url === '/api/v2/torrents/removeTags'), '先加后删，中间态不清空标签');
+
+    // 空数组 = 清空全部标签，旧实现只调 addTags 永远做不到
+    calls.length = 0;
+    await client.setTags(TEST_HASH, []);
+    assert.equal(calls.find(c => c.url === '/api/v2/torrents/removeTags').params.get('tags'), 'old,keep');
+    assert.equal(calls.some(c => c.url === '/api/v2/torrents/addTags'), false);
+
+    await assert.rejects(() => client.setTags(TEST_HASH, ['a,b']), /标签不能包含逗号/);
+    await assert.rejects(() => client.setTags(TEST_HASH, ['a\r\nInjected']), /标签不能包含逗号/);
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 替换 Tracker 先加后删，中途失败带出已完成步骤', async () => {
+  const calls = [];
+  let failRemove = false;
+  const { server, port } = await startServer(async (req, res) => {
+    const body = await readBody(req);
+    calls.push({ url: req.url, params: parseParams(body) });
+    if (qbLogin(req, res)) return;
+    if (req.url.startsWith('/api/v2/torrents/trackers')) {
+      sendJson(res, [{ url: 'http://old/announce', status: 2 }]);
+    } else if (req.url === '/api/v2/torrents/removeTrackers' && failRemove) {
+      res.writeHead(500);
+      res.end('down');
+    } else {
+      res.writeHead(200);
+      res.end('Ok.');
+    }
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    await client.replaceTrackers([TEST_HASH], 'http://old/announce', 'http://new/announce');
+    const order = calls
+      .filter(c => /Trackers$/.test(c.url))
+      .map(c => c.url.split('/').pop());
+    assert.deepEqual(order, ['addTrackers', 'removeTrackers'], '先加后删：删失败也不会让种子失去全部 tracker');
+
+    calls.length = 0;
+    failRemove = true;
+    await assert.rejects(
+      () => client.replaceTrackers([TEST_HASH], 'http://old/announce', 'http://new/announce'),
+      err => /已完成：添加新 Tracker/.test(err.message) &&
+        /失败步骤：移除旧 Tracker/.test(err.message) &&
+        err.completedSteps.length === 1,
+    );
+    assert.equal(calls.some(c => c.url === '/api/v2/torrents/addTrackers'), true,
+      '失败时新 tracker 已经加上，错误信息必须让调用方知道这点');
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 迟到的 401 不会清掉刚重登的新会话', async () => {
+  let loginCount = 0;
+  let versionCalls = 0;
+  let releaseLate;
+  const lateGate = new Promise(r => { releaseLate = r; });
+  const cookiesOnRetry = [];
+  const { server, port } = await startServer(async (req, res) => {
+    await readBody(req);
+    if (req.url === '/api/v2/auth/login') {
+      loginCount++;
+      res.writeHead(204, { 'Set-Cookie': `SID=${loginCount}; path=/` });
+      res.end();
+      return;
+    }
+    if (req.url === '/api/v2/app/version') {
+      versionCalls++;
+      const n = versionCalls;
+      if (n === 1) {
+        // 第一个 401 立即返回，负责触发重新登录
+        res.writeHead(401);
+        res.end('Unauthorized');
+      } else if (n === 2) {
+        // 第二个 401 一直挂到「新会话的重试请求」到达，构造迟到响应
+        await lateGate;
+        res.writeHead(401);
+        res.end('Unauthorized');
+      } else {
+        cookiesOnRetry.push(req.headers.cookie || '');
+        releaseLate();
+        res.writeHead(200);
+        res.end('5.3.0');
+      }
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    const results = await Promise.all([client.getVersion(), client.getVersion()]);
+    assert.deepEqual(results, ['5.3.0', '5.3.0']);
+    assert.equal(loginCount, 2, '两个并发 401 只应触发一次重登；旧实现会再登一次');
+    assert.ok(cookiesOnRetry.length >= 2);
+    assert.ok(cookiesOnRetry.every(c => c.includes('SID=2')),
+      '迟到的 401 不得把重试切回被清空/新登录前的会话');
+  } finally {
+    releaseLate?.();
+    server.close();
+  }
+});
+
+test('qBittorrent: 403 不再被当作会话过期触发重新登录', async () => {
+  let loginCount = 0;
+  const { server, port } = await startServer(async (req, res) => {
+    await readBody(req);
+    if (req.url === '/api/v2/auth/login') {
+      loginCount++;
+      res.writeHead(204, { 'Set-Cookie': 'SID=abc; path=/' });
+      res.end();
+      return;
+    }
+    res.writeHead(403);
+    res.end('Forbidden');
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    await assert.rejects(() => client.getVersion(), /403/);
+    assert.equal(loginCount, 1, '403 是权限/访问被拒，重新登录不会改变结果');
+  } finally {
+    server.close();
+  }
+});
+
+test('qBittorrent: 增量同步队列堆积超过上限时跳过本次且不推进 rid', async () => {
+  let release;
+  const gate = new Promise(r => { release = r; });
+  let syncCalls = 0;
+  const { server, port } = await startServer(async (req, res) => {
+    await readBody(req);
+    if (qbLogin(req, res)) return;
+    if (req.url.startsWith('/api/v2/sync/maindata')) {
+      syncCalls++;
+      if (syncCalls === 1) await gate; // 挂住首个请求，让后续请求堆积
+      const rid = Number(new URL(req.url, 'http://localhost').searchParams.get('rid'));
+      sendJson(res, { rid: rid + 1, full_update: rid === 0, torrents: {} });
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    const client = new QBittorrentClient(qbConfig(port));
+    client.maxSyncQueueDepth = 2;
+    const first = client.getSyncMainData();
+    for (let i = 0; i < 50 && syncCalls === 0; i++) {
+      await new Promise(r => setTimeout(r, 2));
+    }
+    const queued = client.getSyncMainData();
+    const skipped = await client.getSyncMainData();
+    assert.equal(skipped.skipped, true, '队列已满时应明确标记跳过');
+    assert.deepEqual(skipped.changedHashes, []);
+    assert.equal(syncCalls, 1, '被跳过的请求不应发到下载器');
+
+    release();
+    await first;
+    await queued;
+    assert.equal(client.syncQueueDepth, 0, '任务收尾后必须释放队列深度');
+
+    // rid 未因跳过而丢失，队列释放后仍能正常同步
+    const after = await client.getSyncMainData();
+    assert.equal(after.skipped, undefined);
+    assert.equal(after.fullSync, false);
+  } finally {
+    release?.();
+    server.close();
+  }
+});
+
+test('Transmission: 批量替换 Tracker 部分失败时带出成功/失败明细', async () => {
+  const setCalls = [];
+  const { server, port } = await startServer(async (req, res) => {
+    const body = JSON.parse((await readBody(req)).toString() || '{}');
+    if (body.method === 'session-get') {
+      res.writeHead(409, { 'X-Transmission-Session-Id': 'sid-1' });
+      res.end('conflict');
+    } else if (body.method === 'torrent-get') {
+      sendJson(res, { result: 'success', arguments: { torrents: [
+        { id: 1, hashString: 'h1', trackerStats: [{ tier: 0, announce: 'http://old/announce' }] },
+        { id: 2, hashString: 'h2', trackerStats: [{ tier: 0, announce: 'http://old/announce' }] },
+      ] } });
+    } else if (body.method === 'torrent-set') {
+      setCalls.push(body.arguments);
+      if (body.arguments.ids?.[0] === 'h2') {
+        res.writeHead(500);
+        res.end('down');
+      } else {
+        sendJson(res, { result: 'success', arguments: {} });
+      }
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  try {
+    const client = new TransmissionClient(trConfig(port));
+    await assert.rejects(
+      () => client.replaceTrackers(['h1', 'h2'], 'http://old/announce', 'http://new/announce'),
+      err => /部分失败/.test(err.message) && err.succeeded?.length === 1 && err.failed?.length === 1,
+    );
+    assert.equal(setCalls.length, 2, '两个种子的写都要发出，不能因首个失败就丢掉在途结果');
   } finally {
     server.close();
   }

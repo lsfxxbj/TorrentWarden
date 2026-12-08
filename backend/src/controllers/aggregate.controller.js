@@ -38,8 +38,9 @@ export const getByHashes = asyncHandler(async (req, res) => {
       throw err;
     }
   }
-  const torrents = await aggregateService.getByHashes(items);
-  res.json(torrents);
+  // 返回 { torrents, errors }：单实例故障不再让整个接口 500
+  const result = await aggregateService.getByHashes(items);
+  res.json(result);
 });
 
 /**

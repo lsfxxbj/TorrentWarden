@@ -6,8 +6,18 @@ import { getConfig } from '../utils/config.js';
 const fullTorrentsCache = new Map();     // instanceId -> { data, timestamp }
 const fullTorrentsInflight = new Map(); // instanceId -> Promise，合并并发的重复拉取
 
-// 缓存代次：任何失效操作都会自增，进行中的刷新若代次已变则丢弃结果
-let cacheGeneration = 0;
+// 缓存代次按实例隔离：实例 A 的写操作失效不应丢弃实例 B 仍在途的全量拉取结果。
+// 全局聚合视图（summary / crossSeed）一次刷新横跨所有实例，另用一个总代次。
+const instanceGenerations = new Map(); // instanceId -> number
+let aggregateGeneration = 0;
+
+function generationOf(instanceId) {
+  return instanceGenerations.get(instanceId) || 0;
+}
+
+function bumpInstanceGeneration(instanceId) {
+  instanceGenerations.set(instanceId, generationOf(instanceId) + 1);
+}
 
 function createEmptySummaryCache() {
   return {
@@ -16,11 +26,13 @@ function createEmptySummaryCache() {
     instancesRefreshing: false,
     instancesRefreshPromise: null,
     instancesLastFailedAt: 0,
+    instancesErrors: [],
     trackerData: null,
     trackerTimestamp: 0,
     trackerRefreshing: false,
     trackerRefreshPromise: null,
     trackerLastFailedAt: 0,
+    trackerErrors: [],
   };
 }
 
@@ -30,6 +42,10 @@ function createEmptyCrossSeedCache() {
 
 // 下游不可用时，刷新失败后的退避时间，避免每个请求都触发一次全量拉取
 const RETRY_BACKOFF_MS = 5000;
+
+// qB 的 hashes 参数拼在 GET 请求行上，hash 过多会超出长度上限；
+// 超过阈值时退化为实时全量拉取后过滤，宁可多取数据也不让查询失败。
+const MAX_HASH_QUERY = 200;
 
 let summaryCache = createEmptySummaryCache();
 let crossSeedCache = createEmptyCrossSeedCache();
@@ -84,11 +100,12 @@ async function getFullTorrentsWithCache(inst) {
   const pending = fullTorrentsInflight.get(cacheKey);
   if (pending) return pending;
 
-  const generation = cacheGeneration;
+  // 只记录本实例的代次：其它实例失效不会让这里的在途结果被丢弃
+  const generation = generationOf(inst.id);
   const task = (async () => {
     const client = clientFactory.getClient(inst);
     const torrents = await client.getTorrents();
-    if (generation === cacheGeneration) {
+    if (generation === generationOf(inst.id)) {
       fullTorrentsCache.set(cacheKey, { data: torrents, timestamp: Date.now() });
     }
     return torrents;
@@ -104,30 +121,38 @@ async function getFullTorrentsWithCache(inst) {
 
 async function refreshInstanceStats() {
   const instances = instanceModel.getAll().filter(i => i.enabled);
-  const stats = await Promise.all(instances.map(async inst => {
+  const results = await Promise.all(instances.map(async inst => {
     try {
-      return await getInstanceStats(inst);
+      return { stat: await getInstanceStats(inst), instance: inst, error: null };
     } catch (e) {
       console.warn(`获取实例 ${inst.name} 统计失败:`, e.message);
-      return null;
+      return { stat: null, instance: inst, error: e.message || '未知错误' };
     }
   }));
-  return stats.filter(s => s !== null);
+  return {
+    stats: results.filter(r => r.stat !== null).map(r => r.stat),
+    // 失败实例不再被静默 filter 掉，交给 getSummary 以 partial/errors 上报
+    failed: results.filter(r => r.error).map(r => ({
+      instanceId: r.instance.id,
+      instanceName: r.instance.name,
+      message: r.error,
+    })),
+  };
 }
 
 async function refreshTrackerStats() {
   const instances = instanceModel.getAll().filter(i => i.enabled);
   const results = await Promise.all(instances.map(async inst => {
     try {
-      return await getFullTorrentsWithCache(inst);
+      return { torrents: await getFullTorrentsWithCache(inst), instance: inst, error: null };
     } catch (e) {
       console.warn(`刷新 Tracker 统计失败: ${inst.name}`, e);
-      return [];
+      return { torrents: [], instance: inst, error: e.message || '未知错误' };
     }
   }));
 
   const trackers = {};
-  results.forEach(torrents => torrents.forEach(t => {
+  results.forEach(({ torrents }) => (torrents || []).forEach(t => {
     if (t.tracker) {
       const host = extractTrackerHost(t.tracker);
       if (!trackers[host]) trackers[host] = { host, count: 0, totalSize: 0 };
@@ -135,7 +160,14 @@ async function refreshTrackerStats() {
       trackers[host].totalSize += t.size || 0;
     }
   }));
-  return Object.values(trackers);
+  return {
+    trackers: Object.values(trackers),
+    failed: results.filter(r => r.error).map(r => ({
+      instanceId: r.instance.id,
+      instanceName: r.instance.name,
+      message: r.error,
+    })),
+  };
 }
 
 async function refreshCrossSeedData() {
@@ -288,26 +320,53 @@ export const aggregateService = {
     return getFullTorrentsWithCache(inst);
   },
 
+  // 按哈希查询必须直连下载器实时取数：
+  // getSyncMainData 只返回变化的 hash，rid 已推进，这些 hash 不会再出现在后续增量里；
+  // 若从 getFullTorrentsWithCache 的 30s 快照过滤，TTL 内新增的种子会一直查不到。
   async getByHashes(items) {
     const instanceMap = new Map(instanceModel.getAll().map(i => [i.id, i]));
     const results = await Promise.all(items.map(async item => {
       const inst = instanceMap.get(item.instanceId);
-      if (!inst || inst.enabled === false) return [];
-      if (!Array.isArray(item.hashes) || item.hashes.length === 0) return [];
+      if (!inst || inst.enabled === false) return { torrents: [], error: null };
+      if (!Array.isArray(item.hashes) || item.hashes.length === 0) return { torrents: [], error: null };
 
-      const allTorrents = await getFullTorrentsWithCache(inst);
-      const hashSet = new Set(item.hashes);
-      return allTorrents
-        .filter(t => hashSet.has(t.hash))
-        .map(t => ({
-          ...t,
-          instanceId: inst.id,
-          instanceName: inst.name,
-          clientType: inst.type,
-          uniqueKey: `${inst.id}:${t.hash}`,
-        }));
+      try {
+        const client = clientFactory.getClient(inst);
+        // 不同客户端的 hash 大小写不一致（qB 小写 / Transmission 大写），统一小写匹配
+        const wanted = new Set(item.hashes.map(h => String(h).toLowerCase()));
+        let torrents;
+        if (item.hashes.length <= MAX_HASH_QUERY && typeof client.getTorrentsByHashes === 'function') {
+          torrents = await client.getTorrentsByHashes(item.hashes);
+        } else {
+          // 大批量或不支持按哈希查询的客户端：实时全量拉取后过滤，不走缓存快照
+          torrents = await client.getTorrents();
+        }
+        return {
+          torrents: (torrents || [])
+            .filter(t => wanted.has(String(t.hash).toLowerCase()))
+            .map(t => ({
+              ...t,
+              instanceId: inst.id,
+              instanceName: inst.name,
+              clientType: inst.type,
+              uniqueKey: `${inst.id}:${t.hash}`,
+            })),
+          error: null,
+        };
+      } catch (e) {
+        // 单实例故障不应让整个 by-hashes 500：前端会因此回退全量，反而放大请求
+        console.warn(`按哈希查询实例 ${inst.name} 失败: ${e.message}`);
+        return {
+          torrents: [],
+          error: { instanceId: inst.id, instanceName: inst.name, message: e.message || '未知错误' },
+        };
+      }
     }));
-    return results.flat();
+
+    return {
+      torrents: results.flatMap(r => r.torrents),
+      errors: results.filter(r => r.error).map(r => r.error),
+    };
   },
 
   async getSummary() {
@@ -318,15 +377,20 @@ export const aggregateService = {
     let instanceStats = summaryCache.instancesData;
     const instancesDue = !instanceStats || (now - summaryCache.instancesTimestamp > instancesTtl);
     if (instancesDue && (now - summaryCache.instancesLastFailedAt > RETRY_BACKOFF_MS)) {
-      const generation = cacheGeneration;
+      const generation = aggregateGeneration;
       if (!summaryCache.instancesRefreshing) {
         summaryCache.instancesRefreshing = true;
         const refreshPromise = refreshInstanceStats()
           .then(data => {
-            if (generation !== cacheGeneration) return undefined;
-            summaryCache.instancesData = data;
-            summaryCache.instancesTimestamp = Date.now();
-            return data;
+            if (generation !== aggregateGeneration) return undefined;
+            summaryCache.instancesErrors = data.failed;
+            // 全部实例失败时保留上一次成功的数据，避免页面瞬间显示「0 个实例」；
+            // 部分失败仍写入成功实例的新数据，并靠 errors 标记告知前端不完整。
+            if (data.stats.length > 0 || !summaryCache.instancesData) {
+              summaryCache.instancesData = data.stats;
+              summaryCache.instancesTimestamp = Date.now();
+            }
+            return summaryCache.instancesData;
           })
           .catch(e => {
             console.warn('刷新实例统计失败', e);
@@ -351,15 +415,18 @@ export const aggregateService = {
     let trackers = summaryCache.trackerData;
     const trackersDue = !trackers || (now - summaryCache.trackerTimestamp > trackerTtl);
     if (trackersDue && (now - summaryCache.trackerLastFailedAt > RETRY_BACKOFF_MS)) {
-      const generation = cacheGeneration;
+      const generation = aggregateGeneration;
       if (!summaryCache.trackerRefreshing) {
         summaryCache.trackerRefreshing = true;
         const refreshPromise = refreshTrackerStats()
           .then(data => {
-            if (generation !== cacheGeneration) return undefined;
-            summaryCache.trackerData = data;
-            summaryCache.trackerTimestamp = Date.now();
-            return data;
+            if (generation !== aggregateGeneration) return undefined;
+            summaryCache.trackerErrors = data.failed;
+            if (data.trackers.length > 0 || !summaryCache.trackerData) {
+              summaryCache.trackerData = data.trackers;
+              summaryCache.trackerTimestamp = Date.now();
+            }
+            return summaryCache.trackerData;
           })
           .catch(e => {
             console.warn('刷新 Tracker 统计失败', e);
@@ -379,10 +446,14 @@ export const aggregateService = {
     }
 
     const dataTime = Math.max(summaryCache.instancesTimestamp, summaryCache.trackerTimestamp);
+    const errors = [...(summaryCache.instancesErrors || []), ...(summaryCache.trackerErrors || [])];
     return {
       instances: instanceStats || [],
       trackers: trackers || [],
       updateTime: dataTime ? Math.floor(dataTime / 1000) : Math.floor(now / 1000),
+      // 让前端区分「数据完整」与「部分实例不可达」，不再把失败伪装成全 0
+      partial: errors.length > 0,
+      errors,
     };
   },
 
@@ -395,11 +466,11 @@ export const aggregateService = {
       (now - crossSeedCache.timestamp > crossSeedTtl)) &&
       (now - crossSeedCache.lastFailedAt > RETRY_BACKOFF_MS);
     if (needsRefresh && !crossSeedCache.refreshing) {
-      const generation = cacheGeneration;
+      const generation = aggregateGeneration;
       crossSeedCache.refreshing = true;
       const refreshPromise = refreshCrossSeedData()
         .then(list => {
-          if (generation !== cacheGeneration) return;
+          if (generation !== aggregateGeneration) return;
           crossSeedCache.data = list;
           crossSeedCache.total = list.length;
           crossSeedCache.timestamp = Date.now();
@@ -408,7 +479,7 @@ export const aggregateService = {
         .catch(e => {
           // 旧代次的失败不应给新代次种下退避窗口：失效后我们会立即重刷，
           // 若这里无条件写入 lastFailedAt，新请求会被 5s 退避挡住而继续返回旧数据。
-          if (generation !== cacheGeneration) return;
+          if (generation !== aggregateGeneration) return;
           console.warn('刷新辅种缓存失败', e);
           crossSeedCache.lastFailedAt = Date.now();
           crossSeedCache.lastError = e.message || '刷新失败';
@@ -431,7 +502,7 @@ export const aggregateService = {
     let filtered = [...crossSeedCache.data];
     if (search) {
       const q = search.toLowerCase();
-      filtered = filtered.filter(seed => seed.name.toLowerCase().includes(q));
+      filtered = filtered.filter(seed => String(seed.name || '').toLowerCase().includes(q));
     }
     if (onlyMulti) {
       filtered = filtered.filter(seed => seed.instanceCount > 1);
@@ -450,13 +521,24 @@ export const aggregateService = {
   },
 
   invalidateInstanceCache(instanceId) {
-    cacheGeneration++;
+    // 只推进本实例的代次：其它实例正在进行的全量拉取仍可写回自己的缓存
+    bumpInstanceGeneration(instanceId);
+    aggregateGeneration++;
     fullTorrentsCache.delete(instanceId);
     fullTorrentsInflight.delete(instanceId);
     summaryCache.trackerTimestamp = 0;
     summaryCache.instancesTimestamp = 0;
+    // generation 已变，在途刷新的结果会被 .then 丢弃；若不同步释放刷新标志，
+    // 下一个 getSummary 会误以为仍在刷新而直接返回旧统计，写操作后的统计就不会更新。
+    // 旧刷新的 .finally 通过 Promise 身份比对，不会误清新一轮刷新的标志。
+    summaryCache.instancesRefreshing = false;
+    summaryCache.instancesRefreshPromise = null;
+    summaryCache.trackerRefreshing = false;
+    summaryCache.trackerRefreshPromise = null;
+    summaryCache.instancesLastFailedAt = 0;
+    summaryCache.trackerLastFailedAt = 0;
     // 辅种缓存也必须失效：否则实例更新/删除后，TTL 内仍会返回含已删除实例的旧数据。
-    // cacheGeneration++ 只会丢弃在途刷新的结果，不会触发新一轮刷新，因此这里显式重置。
+    // aggregateGeneration++ 只会丢弃在途刷新的结果，不会触发新一轮刷新，因此这里显式重置。
     crossSeedCache.timestamp = 0;
     crossSeedCache.lastFailedAt = 0;
     crossSeedCache.lastError = null;
@@ -467,7 +549,14 @@ export const aggregateService = {
   },
 
   invalidateAllCache() {
-    cacheGeneration++;
+    // 实例配置变更会影响所有实例：递增每个已知实例的代次，让所有在途拉取结果失效。
+    // 不能简单 clear()：清空后代次回到 0，原本按 0 发出的在途任务反而会被判为有效。
+    const ids = new Set([
+      ...instanceGenerations.keys(),
+      ...instanceModel.getAll().map(inst => inst.id),
+    ]);
+    for (const id of ids) bumpInstanceGeneration(id);
+    aggregateGeneration++;
     fullTorrentsCache.clear();
     fullTorrentsInflight.clear();
     summaryCache = createEmptySummaryCache();

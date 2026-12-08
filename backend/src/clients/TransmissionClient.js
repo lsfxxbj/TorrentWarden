@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { mapWithConcurrency } from '../utils/concurrency.js';
+import { mapWithConcurrencySettled } from '../utils/concurrency.js';
 
 // 能力不支持属于请求层面的错误，必须带 400；无 status 的 Error 会被全局处理器
 // 兜底成 500「服务器内部错误」，用户无从判断是客户端能力问题还是服务故障。
@@ -17,10 +17,27 @@ const RETRYABLE_READ_METHODS = new Set([
   'free-space',
 ]);
 
+// 会话失效（409）后的最大刷新重试次数：正常一次握手即可恢复，
+// 留 2 次余量应对连续轮换，超过则明确报错，避免无限递归或握手风暴。
+const MAX_SESSION_RETRIES = 2;
+
+// 全量列表与按哈希实时查询共用同一组字段，保证两条路径的 mapTorrent 结果一致
+const TORRENT_FIELDS = [
+  'id', 'hashString', 'name', 'status', 'totalSize', 'sizeWhenDone',
+  'leftUntilDone', 'percentDone', 'rateDownload', 'rateUpload',
+  'uploadRatio', 'eta', 'addedDate', 'downloadDir', 'error',
+  'errorString', 'peersConnected', 'peersSendingToUs', 'peersGettingFromUs',
+  'uploadedEver', 'downloadedEver', 'doneDate', 'activityDate', 'secondsSeeding',
+  'secondsDownloading', 'comment', 'creator', 'dateCreated', 'downloadLimit',
+  'downloadLimited', 'uploadLimit', 'uploadLimited', 'peer-limit', 'fileStats',
+  'trackerStats', 'labels', 'group', 'pieceCount', 'isPrivate'
+];
+
 export default class TransmissionClient {
   constructor(config) {
     this.config = config;
     this.sessionId = null;
+    this.sessionVersion = 0; // 每次握手/换新 sid +1；用于识别「迟到的 409」（M6）
     this.initPromise = null; // 合并并发会话握手
     const scheme = config.useSSL ? 'https' : 'http';
     const baseURL = `${scheme}://${config.host}:${config.port}${config.urlBase || '/transmission/rpc'}`;
@@ -48,6 +65,7 @@ export default class TransmissionClient {
         } catch (e) {
           if (e.response?.status === 409) {
             this.sessionId = e.response.headers['x-transmission-session-id'];
+            this.sessionVersion++;
             return;
           }
           throw e;
@@ -57,27 +75,51 @@ export default class TransmissionClient {
     await this.initPromise;
   }
 
-  async rpc(method, args = {}, retry = true, attempt = 0) {
+  /**
+   * 发送 RPC。
+   *
+   * 会话（X-Transmission-Session-Id）轮换时，多个并发请求会同时收到 409。旧实现让
+   * 每个 409 都无条件覆盖 sessionId，并用 retry=false 关掉后续自纠：迟到的 409 会把
+   * 刚握手得到的新 sid 覆盖回旧值，重试再遇 409 就直接失败。这里用「发出请求时的
+   * 会话代次」比对，仅当代次未变才采纳新 sid；同时保留有限次会话刷新重试。
+   */
+  async rpc(method, args = {}, attempt = 0, sessionAttempt = 0) {
     if (!this.sessionId) await this.initSession();
+    const versionAtSend = this.sessionVersion;
+    const sessionAtSend = this.sessionId;
     try {
       const res = await this.http.post(
         '',
         { method, arguments: args },
-        { headers: { 'X-Transmission-Session-Id': this.sessionId } }
+        { headers: { 'X-Transmission-Session-Id': sessionAtSend } }
       );
       if (res.data.result !== 'success') throw new Error(res.data.result || 'Transmission 请求失败');
       return res.data.arguments;
     } catch (e) {
       // 处理 409 会话过期
-      if (e.response?.status === 409 && retry) {
-        this.sessionId = e.response.headers['x-transmission-session-id'];
-        return this.rpc(method, args, false, attempt);
+      if (e.response?.status === 409 && sessionAttempt < MAX_SESSION_RETRIES) {
+        const newSid = e.response.headers['x-transmission-session-id'];
+        if (versionAtSend === this.sessionVersion) {
+          // 本次 409 仍针对当前会话，采纳服务端给出的新 sid
+          if (newSid) {
+            this.sessionId = newSid;
+            this.sessionVersion++;
+          } else {
+            this.sessionId = null; // 服务端没给 sid，走一次标准握手
+          }
+        }
+        // 代次已变：期间已有其它请求完成握手，直接用当前会话重试，不再覆盖
+        if (!this.sessionId) await this.initSession();
+        return this.rpc(method, args, attempt, sessionAttempt + 1);
+      }
+      if (e.response?.status === 409) {
+        throw new Error('Transmission 会话反复失效（409），已停止重试', { cause: e });
       }
 
       // 处理超时：仅对幂等只读方法自动重试一次
       if (e.code === 'ECONNABORTED' && attempt < this.maxRetries && RETRYABLE_READ_METHODS.has(method)) {
         console.warn(`Transmission 请求超时，正在重试 (${attempt + 1}/${this.maxRetries})`);
-        return this.rpc(method, args, retry, attempt + 1);
+        return this.rpc(method, args, attempt + 1, sessionAttempt);
       }
 
       throw e;
@@ -99,17 +141,18 @@ export default class TransmissionClient {
   }
 
   async getTorrents() {
-    const fields = [
-      'id', 'hashString', 'name', 'status', 'totalSize', 'sizeWhenDone',
-      'leftUntilDone', 'percentDone', 'rateDownload', 'rateUpload',
-      'uploadRatio', 'eta', 'addedDate', 'downloadDir', 'error',
-      'errorString', 'peersConnected', 'peersSendingToUs', 'peersGettingFromUs',
-      'uploadedEver', 'downloadedEver', 'doneDate', 'activityDate', 'secondsSeeding',
-      'secondsDownloading', 'comment', 'creator', 'dateCreated', 'downloadLimit',
-      'downloadLimited', 'uploadLimit', 'uploadLimited', 'peer-limit', 'fileStats',
-      'trackerStats', 'labels', 'group', 'pieceCount', 'isPrivate'
-    ];
-    const data = await this.rpc('torrent-get', { fields });
+    const data = await this.rpc('torrent-get', { fields: TORRENT_FIELDS });
+    return (data.torrents || []).map(t => this.mapTorrent(t));
+  }
+
+  /**
+   * 按哈希实时查询种子（供聚合 by-hashes 使用，绕过 30s 全量快照缓存）。
+   * Transmission 的 ids 接受 hashString 数组；不存在的 hash 会被忽略。
+   * @param {string[]} hashes
+   */
+  async getTorrentsByHashes(hashes) {
+    if (!Array.isArray(hashes) || hashes.length === 0) return [];
+    const data = await this.rpc('torrent-get', { fields: TORRENT_FIELDS, ids: hashes });
     return (data.torrents || []).map(t => this.mapTorrent(t));
   }
 
@@ -187,7 +230,17 @@ export default class TransmissionClient {
   }
 
   /**
-   * 批量设置文件优先级和 wanted（一次 RPC）
+   * 批量设置文件优先级和 wanted（一次 RPC）。
+   *
+   * Transmission 的 torrent-set 用「按目标值分组的文件索引数组」表达写入：
+   * files-wanted / files-unwanted / priority-low / priority-normal / priority-high。
+   * `files` 和 `fileStats` 只是 torrent-get 的只读字段，不能作为写入参数，
+   * 否则请求会被客户端忽略、操作静默失效（旧实现的问题）。
+   *
+   * 两个必须注意的规范细节：
+   * 1. 空数组表示「所有文件」，因此未使用的分组必须整个省略，不能下发 []；
+   * 2. 4.0.x 旧协议用 kebab-case 键名，4.1+ 仍兼容该写法（本项目其余 RPC 参数也是旧协议）。
+   *
    * @param {string} hash
    * @param {Object[]} fileChanges - [{ index, priority?, wanted? }, ...]
    */
@@ -200,32 +253,50 @@ export default class TransmissionClient {
     }).then(d => d.torrents?.[0]);
     if (!torrent || !torrent.files) return;
 
-    const priorityMap = { 'low': -1, 'normal': 0, 'high': 1 };
-    const files = torrent.files.map((_, index) => {
+    const priorityMap = { low: -1, normal: 0, high: 1 };
+    const args = { ids: [hash] };
+    const groups = {
+      'files-wanted': [],
+      'files-unwanted': [],
+      'priority-low': [],
+      'priority-normal': [],
+      'priority-high': [],
+    };
+
+    for (const [index, change] of changesMap) {
+      // 越界索引交给 RPC 会被忽略或报错，直接跳过；同时避免把无效变更变成空组
+      if (!Number.isInteger(index) || index < 0 || index >= torrent.files.length) continue;
+
       const stat = torrent.fileStats?.[index] || {};
       let priority = stat.priority ?? 0;
       let wanted = stat.wanted ?? true;
+      let priorityChanged = false;
 
-      const change = changesMap.get(index);
-      if (change) {
-        if (change.priority !== undefined) {
-          if (change.priority === 'skip') {
-            wanted = false;
-            // 保持原优先级
-          } else {
-            priority = priorityMap[change.priority] ?? 0;
-            wanted = true;
-          }
-        }
-        if (change.wanted !== undefined) {
-          wanted = change.wanted;
+      if (change.priority !== undefined) {
+        if (change.priority === 'skip') {
+          wanted = false; // 保持原优先级，仅取消下载
+        } else {
+          priority = priorityMap[change.priority] ?? 0;
+          wanted = true;  // 沿袭原有语义：重新选择优先级即恢复下载
+          priorityChanged = true;
         }
       }
+      if (change.wanted !== undefined) wanted = change.wanted;
 
-      return { priority, wanted };
-    });
+      (wanted ? groups['files-wanted'] : groups['files-unwanted']).push(index);
+      if (priorityChanged) {
+        const key = priority === -1 ? 'priority-low'
+          : priority === 1 ? 'priority-high' : 'priority-normal';
+        groups[key].push(index);
+      }
+    }
 
-    return this.rpc('torrent-set', { ids: [hash], files });
+    // 只下发非空分组：空数组在 Transmission 中代表「所有文件」
+    for (const [key, indices] of Object.entries(groups)) {
+      if (indices.length) args[key] = indices;
+    }
+    if (Object.keys(args).length === 1) return; // 没有有效变更，不发无意义的写请求
+    return this.rpc('torrent-set', args);
   }
 
   /**
@@ -429,11 +500,23 @@ export default class TransmissionClient {
 
     if (targets.length === 0) return;
 
-    // tracker_list 是每个种子各自的完整列表，仍需逐种子设置；用有限并发避免压垮下载器
-    return mapWithConcurrency(targets, t => this.rpc('torrent-set', {
+    // tracker_list 是每个种子各自的完整列表，仍需逐种子设置；用有限并发避免压垮下载器。
+    // 写操作必须用 settled 变体：首个失败即返回会让在途的写继续生效却无人统计，
+    // 上层误以为整批失败而重试，造成重复写。等全部收尾后明确报告成功/失败明细。
+    const { succeeded, failed } = await mapWithConcurrencySettled(targets, t => this.rpc('torrent-set', {
       ids: [t.hash],
       tracker_list: t.trackerList,
     }), 8);
+    if (failed.length) {
+      const err = new Error(
+        `替换 Tracker 部分失败（成功 ${succeeded.length} / 共 ${targets.length}）：${failed[0].error?.message || failed[0].error}`
+      );
+      err.status = 502;
+      err.succeeded = succeeded;
+      err.failed = failed;
+      throw err;
+    }
+    return { ok: true, succeeded: succeeded.length };
   }
   
   async getCategories() {
@@ -486,10 +569,20 @@ export default class TransmissionClient {
 
     const batches = [...groups.values()];
     if (batches.length === 0) return { ok: true };
-    await mapWithConcurrency(batches, batch => this.rpc('torrent-set', {
+    // 同 replaceTrackers：部分成功时不能只报「失败」，必须等所有在途写收尾并带出明细
+    const { succeeded, failed } = await mapWithConcurrencySettled(batches, batch => this.rpc('torrent-set', {
       ids: batch.ids,
       labels: batch.labels,
     }), 8);
+    if (failed.length) {
+      const err = new Error(
+        `批量修改标签部分失败（成功 ${succeeded.length} / 共 ${batches.length}）：${failed[0].error?.message || failed[0].error}`
+      );
+      err.status = 502;
+      err.succeeded = succeeded;
+      err.failed = failed;
+      throw err;
+    }
     return { ok: true };
   }
 

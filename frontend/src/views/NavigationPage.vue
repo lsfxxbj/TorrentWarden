@@ -54,7 +54,13 @@
       />
     </div>
 
-    <el-empty v-if="!loading && navigationList.length === 0" description="暂无导航数据" />
+    <!-- 加载失败时保留上一次的数据并显示明确错误，而不是清空列表伪装成「暂无数据」 -->
+    <div v-if="loadError" class="load-error">
+      <el-alert type="error" :closable="false" show-icon :title="loadError" />
+      <el-button size="small" @click="loadData">重新加载</el-button>
+    </div>
+
+    <el-empty v-if="!loading && !loadError && navigationList.length === 0" description="暂无导航数据" />
 
     <NavigationImportDialog
       v-model:visible="importDialogVisible"
@@ -75,13 +81,14 @@ import { ref, onMounted } from 'vue';
 import { Plus, Refresh, EditPen, Upload, Download } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { getNavigation, refreshNavigationStats } from '../api/navigation';
-import { buildConfigExport, buildDataExport, downloadJson } from '../utils/navigation-export';
+import { buildConfigExport, buildDataExport, downloadJson, safeExternalUrl } from '../utils/navigation-export';
 import NavigationCard from '../components/navigation/NavigationCard.vue';
 import NavigationFormDialog from '../components/navigation/NavigationFormDialog.vue';
 import NavigationImportDialog from '../components/navigation/NavigationImportDialog.vue';
 
 const navigationList = ref([]);
 const loading = ref(false);
+const loadError = ref('');
 const dialogVisible = ref(false);
 const editingItem = ref(null);
 const refreshingStats = ref(false);
@@ -93,10 +100,12 @@ const exportMode = ref(false);
 
 async function loadData() {
   loading.value = true;
+  loadError.value = '';
   try {
     navigationList.value = await getNavigation();
   } catch (e) {
-    navigationList.value = [];
+    // 加载失败不能清空列表显示「暂无数据」：保留上一次的有效数据并明确报错
+    loadError.value = '导航数据加载失败，请检查服务连接';
   } finally {
     loading.value = false;
   }
@@ -152,9 +161,12 @@ function handleCardClick(item) {
     return;
   }
   if (item.domains && item.domains.length > 0) {
-    // 裸域名会被浏览器当作相对路径，补 https 兜底（配置里也建议写完整协议）
-    const raw = item.domains[0].trim();
-    const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+    // 只放行 http/https：javascript: / data: / file: 等协议会造成开放跳转或脚本执行
+    const url = safeExternalUrl(item.domains[0]);
+    if (!url) {
+      ElMessage.warning('该站点域名不是有效的 http/https 地址，已阻止跳转');
+      return;
+    }
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 }
@@ -167,8 +179,16 @@ function handleCardContext(item) {
 async function handleRefreshStats() {
   refreshingStats.value = true;
   try {
-    await refreshNavigationStats();
-    ElMessage.success('统计已刷新');
+    const result = await refreshNavigationStats();
+    const stats = result?.stats;
+    // 按后端返回的刷新结果决定提示，不再无条件弹「统计已刷新」
+    if (stats?.allFailed) {
+      ElMessage.warning('所有实例均不可达，已保留上次统计，请检查实例连接');
+    } else if (stats?.partial) {
+      ElMessage.warning(`统计已刷新，但 ${stats.errors?.length || 0} 个实例不可达，数据可能不完整`);
+    } else {
+      ElMessage.success('统计已刷新');
+    }
     await loadData();
   } catch (e) {
     // 错误已由拦截器处理
@@ -235,6 +255,17 @@ onMounted(loadData);
   margin: 0;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.load-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.load-error :deep(.el-alert) {
+  flex: 1;
 }
 
 .card-grid {

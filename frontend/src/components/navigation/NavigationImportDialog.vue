@@ -9,7 +9,7 @@
       type="info"
       :closable="false"
       show-icon
-      title="合并规则：名称、昵称、域名、Tracker 任意一项匹配即视为同一站点；名称与昵称覆盖，域名与 Tracker 去重合并，未匹配的站点新增。"
+      title="合并规则：名称、昵称、域名、Tracker 任意一项匹配即视为同一站点；名称与昵称覆盖，域名与 Tracker 去重合并，未匹配的站点新增。单次导入上限 5MB，提交前会预览条目数并二次确认。"
       class="import-tip"
     />
 
@@ -37,8 +37,9 @@
 
 <script setup>
 import { ref, watch } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { importNavigationConfig } from '../../api/navigation';
+import { extractImportItems, MAX_IMPORT_SIZE } from '../../utils/navigation-export';
 
 const props = defineProps({
   visible: Boolean,
@@ -57,6 +58,11 @@ async function handleFileChange(event) {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
+    // 大文件直接 JSON.parse + 全量提交会长时间阻塞主线程，先卡住上限
+    if (file.size > MAX_IMPORT_SIZE) {
+      ElMessage.error('导入文件超过 5MB 上限，请先精简配置');
+      return;
+    }
     text.value = await file.text();
   } catch (e) {
     ElMessage.error('读取文件失败');
@@ -72,6 +78,11 @@ async function submitImport() {
     ElMessage.warning('请粘贴 JSON 或选择文件');
     return;
   }
+  // 粘贴文本同样要限长，否则绕过文件选择也能塞进超大 payload
+  if (raw.length > MAX_IMPORT_SIZE) {
+    ElMessage.error('导入内容超过 5MB 上限，请先精简配置');
+    return;
+  }
   let payload;
   try {
     payload = JSON.parse(raw);
@@ -79,6 +90,23 @@ async function submitImport() {
     ElMessage.error(`JSON 解析失败：${e.message}`);
     return;
   }
+  const items = extractImportItems(payload);
+  if (!items || items.length === 0) {
+    ElMessage.error('未找到可导入的站点列表（需为数组，或含 config / items / data 的对象）');
+    return;
+  }
+
+  // 导入会覆盖已有站点的名称与昵称，且没有回滚入口；提交前给出条目数预览并二次确认
+  try {
+    await ElMessageBox.confirm(
+      `本次将提交 ${items.length} 个站点；按「名称 / 昵称 / 域名 / Tracker」匹配合并已有配置，名称与昵称会被覆盖。请确认文件来源可信。`,
+      '导入预览',
+      { type: 'warning', confirmButtonText: '确认导入', cancelButtonText: '取消' }
+    );
+  } catch {
+    return; // 用户取消
+  }
+
   submitting.value = true;
   try {
     const result = await importNavigationConfig(payload);

@@ -46,8 +46,14 @@ function getSecret() {
     console.log('已生成新的密钥文件:', SECRET_FILE);
     console.log('请妥善保管该文件，泄露将导致所有密码可被解密。');
   } catch (e) {
-    console.warn('无法写入密钥文件，使用临时随机密钥（重启后密码将无法解密）');
-    console.warn('建议设置环境变量 APP_SECRET 以避免密钥丢失。');
+    // 绝不能继续用「仅存在于内存」的临时密钥加密新密码：重启后 decrypt 会抛错、
+    // loadInstances() 抛错、服务带着无法解密的配置拒绝启动，且期间新建/修改的实例
+    // 密码全部永久丢失。这里 fail-fast，让部署方立即看到明确的修复指引。
+    throw new Error(
+      `无法写入密钥文件 ${SECRET_FILE}，已拒绝以临时密钥启动（否则重启后凭据全部无法解密）。` +
+      `请修复 data/ 目录写权限，或设置环境变量 APP_SECRET。原因: ${e.message}`,
+      { cause: e }
+    );
   }
   return newSecret;
 }
@@ -93,7 +99,11 @@ function decrypt(text) {
 
   // 旧格式：CBC，仅用于读取历史数据；新写入一律走 encrypt() 的 GCM 分支
   const parts = text.split(':');
-  if (parts.length !== 3) return text;
+  if (parts.length !== 3) {
+    // 旧实现静默返回密文原文，上层会把一串乱码当成明文密码使用，
+    // 且完全没有「凭据损坏」的排查线索；与 enc2: 分支保持一致，明确抛错。
+    throw new Error('历史凭据格式损坏（enc 字段数不正确），拒绝按明文返回密文');
+  }
   try {
     const iv = Buffer.from(parts[1], 'hex');
     const decipher = crypto.createDecipheriv(LEGACY_ALGORITHM, getKey(), iv);

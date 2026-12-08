@@ -25,6 +25,8 @@ import { useTorrentsStore } from '../src/stores/torrents.js';
 
 const H1 = 'a'.repeat(40);
 const H2 = 'b'.repeat(40);
+// 列表/增量请求现在都带 AbortSignal config
+const SIGNAL_CONFIG = expect.objectContaining({ signal: expect.anything() });
 
 function torrent(overrides = {}) {
   return {
@@ -175,7 +177,7 @@ describe('torrents store: 拉取与增量合并', () => {
 
     await store.fetchTorrents('inst-a');
     expect(api.getTorrents).toHaveBeenCalledTimes(1);
-    expect(api.getInstanceIncremental).toHaveBeenCalledWith('inst-a');
+    expect(api.getInstanceIncremental).toHaveBeenCalledWith('inst-a', SIGNAL_CONFIG);
   });
 
   it('同一实例的并发请求合并为一次', async () => {
@@ -207,7 +209,7 @@ describe('torrents store: 拉取与增量合并', () => {
 
     await store.fetchTorrents('inst-a');
     expect(store.list).toEqual([updated]);
-    expect(api.getByHashes).toHaveBeenCalledWith({ items: [{ instanceId: 'inst-a', hashes: [H2] }] });
+    expect(api.getByHashes).toHaveBeenCalledWith({ items: [{ instanceId: 'inst-a', hashes: [H2] }] }, SIGNAL_CONFIG);
   });
 
   it('全量同步标志强制重新拉取', async () => {
@@ -239,7 +241,7 @@ describe('torrents store: 拉取与增量合并', () => {
     vi.mocked(api.getTorrents).mockResolvedValue([]);
 
     await store.fetchTorrents('inst-b');
-    expect(api.getTorrents).toHaveBeenCalledWith('inst-b');
+    expect(api.getTorrents).toHaveBeenCalledWith('inst-b', SIGNAL_CONFIG);
     expect(store.list).toEqual([]);
     expect(store.selectedKeys).toEqual([]);
   });
@@ -268,12 +270,19 @@ describe('torrents store: 批量动作', () => {
     expect(store.actionLoading).toBe(false);
   });
 
-  it('动作失败时抛出错误并恢复 loading 状态', async () => {
+  it('动作全部失败时抛出带汇总的错误并恢复 loading 状态', async () => {
     const store = useTorrentsStore();
     store.list = [torrent()];
     vi.mocked(api.actionTorrents).mockRejectedValueOnce(new Error('failed'));
 
-    await expect(store.executeAction('start', [`inst-a:${H1}`])).rejects.toThrow('failed');
+    let caught;
+    try {
+      await store.executeAction('start', [`inst-a:${H1}`]);
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeTruthy();
+    expect(caught.actionSummary).toMatchObject({ total: 1, succeeded: 0, failed: 1 });
     expect(store.actionLoading).toBe(false);
     expect(api.getTorrents).toHaveBeenCalled();
   });
@@ -296,7 +305,7 @@ describe('torrents store: 批量动作', () => {
     const form = new FormData();
     await store.addTorrentToInstance('inst-a', form);
     expect(api.addTorrent).toHaveBeenCalledWith('inst-a', form);
-    expect(api.getTorrents).toHaveBeenCalledWith('inst-a');
+    expect(api.getTorrents).toHaveBeenCalledWith('inst-a', SIGNAL_CONFIG);
 
     currentView.value = '__all__';
     vi.mocked(api.getAllTorrents).mockResolvedValue({ torrents: [], errors: [] });
@@ -355,5 +364,85 @@ describe('torrents store: 聚合统计与辅种', () => {
     await store.fetchCrossSeed({ page: 2, size: 10 });
     expect(api.getAggregateCrossSeed).toHaveBeenCalledTimes(2);
     expect(store.crossSeedPage).toBe(2);
+  });
+});
+
+describe('torrents store: 切换视图竞态与批量部分失败（P1 回归）', () => {
+  it('切换实例后迟到的旧响应不覆盖新视图，但保留该实例缓存', async () => {
+    const store = useTorrentsStore();
+    const staleA = torrent({ name: 'Stale-A' });
+    const freshB = torrent({ instanceId: 'inst-b', hash: H2, uniqueKey: `inst-b:${H2}`, name: 'Beta' });
+    let resolveA;
+    vi.mocked(api.getTorrents).mockImplementation((id) => {
+      if (id === 'inst-a') return new Promise(r => { resolveA = r; });
+      return Promise.resolve([freshB]);
+    });
+
+    const first = store.fetchTorrents('inst-a');
+    await Promise.resolve();
+    await Promise.resolve();
+    await store.fetchTorrents('inst-b');
+
+    // 切换视图必须取消旧实例的在途请求
+    expect(vi.mocked(api.getTorrents).mock.calls[0][1].signal.aborted).toBe(true);
+
+    // A 的响应迟到：只能进 A 自己的缓存，绝不能写回当前列表
+    resolveA([staleA]);
+    await first;
+
+    expect(store.currentViewKey).toBe('inst-b');
+    expect(store.list).toEqual([freshB]);
+    expect(store.list.some(t => t.name === 'Stale-A')).toBe(false);
+    expect(store.cache['inst-a']).toBeDefined();
+    expect(store.refreshing).toBe(false);
+  });
+
+  it('by-hashes 返回 errors 时提示失败并保留旧数据', async () => {
+    const store = useTorrentsStore();
+    const original = torrent();
+    vi.mocked(api.getTorrents).mockResolvedValue([original]);
+    await store.fetchTorrents('inst-a');
+
+    vi.mocked(api.getInstanceIncremental).mockResolvedValue({
+      fullSync: false, removed: [], torrents: [{ instanceId: 'inst-a', hash: H2 }],
+    });
+    vi.mocked(api.getByHashes).mockResolvedValue({
+      torrents: [], errors: [{ instanceId: 'inst-a', instanceName: 'qb-bad', message: 'offline' }],
+    });
+
+    await store.fetchTorrents('inst-a');
+    expect(ElMessage.warning).toHaveBeenCalledWith(expect.stringContaining('按哈希查询失败'));
+    expect(store.list).toEqual([original]);
+  });
+
+  it('批量动作部分失败时汇总提示、保留失败项选中并刷新权威状态', async () => {
+    const store = useTorrentsStore();
+    // 101 个种子 = 2 批，让第二批失败
+    const items = Array.from({ length: 101 }, (_, i) => {
+      const hash = i.toString(16).padStart(40, '0');
+      return torrent({ hash, uniqueKey: `inst-a:${hash}`, name: `T${i}` });
+    });
+    store.list = items;
+    store.selectedKeys = items.map(t => t.uniqueKey);
+    const firstBatch = new Set(items.slice(0, 100).map(t => t.hash));
+    vi.mocked(api.actionTorrents).mockImplementation(async (_id, data) => {
+      if (data.hashes.some(h => !firstBatch.has(h))) throw new Error('second batch failed');
+      return { ok: true };
+    });
+    vi.mocked(api.getTorrents).mockResolvedValue(items);
+
+    let caught;
+    try {
+      await store.executeBatchAction('remove', true);
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeTruthy();
+    expect(caught.actionSummary).toMatchObject({ total: 2, succeeded: 1, failed: 1 });
+    expect(ElMessage.warning).toHaveBeenCalledWith(expect.stringContaining('成功 1 批，失败 1 批'));
+    expect(store.selectedKeys).toEqual([items[100].uniqueKey], '只保留失败项选中以便针对性重试');
+    expect(api.getTorrents).toHaveBeenCalled();
+    expect(store.actionLoading).toBe(false);
   });
 });

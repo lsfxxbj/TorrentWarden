@@ -173,8 +173,11 @@ export const useInstancesStore = defineStore('instances', {
       try {
         const updatedInstances = force ? await getInstancesFresh() : await getInstances();
         this.instances = updatedInstances;
+        return { ok: true, instances: updatedInstances };
       } catch (e) {
         console.warn('刷新实例状态失败', e);
+        // 返回结构化结果而不是吞成 undefined：调用方才能避免误报「状态已更新」
+        return { ok: false, error: e.message || '未知错误' };
       }
     },
   },

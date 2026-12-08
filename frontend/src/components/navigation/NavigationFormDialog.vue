@@ -20,7 +20,7 @@
           placeholder="每行一个域名，第一个将用于跳转和获取图标"
         />
       </el-form-item>
-      <el-form-item label="Trackers">
+      <el-form-item label="Trackers" prop="trackersText">
         <el-input
           v-model="form.trackersText"
           type="textarea"
@@ -96,14 +96,56 @@ const form = ref({
   owned: false,
 });
 
+// 域名 / Tracker 都要用 new URL() 解析并做协议白名单：旧 validator 只校验非空，
+// javascript: / data: 等协议会被存进配置，点击卡片时被 window.open 直接打开。
+// Tracker 除 http/https 外还常用 udp，与后端 validateTrackerUrl 保持一致。
+const DOMAIN_SCHEMES = new Set(['http:', 'https:']);
+const TRACKER_SCHEMES = new Set(['http:', 'https:', 'udp:']);
+
+function validateUrlLine(raw, label, allowed) {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (/[\r\0]/.test(value)) return `${label}不能包含控制字符`;
+  // 裸域名补 https 兜底（配置里也建议写完整协议）
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+  let url;
+  try {
+    url = new URL(candidate);
+  } catch {
+    return `${label}「${value}」不是有效地址`;
+  }
+  if (!allowed.has(url.protocol)) {
+    return `${label}「${value}」仅支持 ${[...allowed].map(s => s.replace(':', '')).join('/')} 协议`;
+  }
+  if (url.username || url.password) return `${label}不允许包含用户名密码`;
+  return null;
+}
+
 const rules = {
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }],
   domainsText: [
     {
       validator: (rule, value, callback) => {
-        const domains = value.split('\n').map(s => s.trim()).filter(Boolean);
-        if (domains.length === 0) callback(new Error('至少输入一个域名'));
-        else callback();
+        const domains = String(value || '').split('\n').map(s => s.trim()).filter(Boolean);
+        if (domains.length === 0) return callback(new Error('至少输入一个域名'));
+        for (const d of domains) {
+          const err = validateUrlLine(d, '域名', DOMAIN_SCHEMES);
+          if (err) return callback(new Error(err));
+        }
+        callback();
+      },
+      trigger: 'blur',
+    },
+  ],
+  trackersText: [
+    {
+      validator: (rule, value, callback) => {
+        const trackers = String(value || '').split('\n').map(s => s.trim()).filter(Boolean);
+        for (const t of trackers) {
+          const err = validateUrlLine(t, 'Tracker', TRACKER_SCHEMES);
+          if (err) return callback(new Error(err));
+        }
+        callback();
       },
       trigger: 'blur',
     },

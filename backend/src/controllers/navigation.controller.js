@@ -1,6 +1,6 @@
 import navigationModel from '../models/navigation.model.js';
 import asyncHandler from '../utils/asyncHandler.js';
-import { refreshNavigationStats, getNavigationWithStats } from '../services/navigation.service.js';
+import { refreshNavigationStats, getNavigationWithStats, getNavigationStatsMeta } from '../services/navigation.service.js';
 
 export const getNavigation = asyncHandler(async (req, res) => {
   // 返回合并了缓存统计的列表
@@ -120,8 +120,9 @@ export const deleteNavigation = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
-// 刷新导航统计（返回合并后的完整列表）
+// 刷新导航统计：返回合并后的完整列表 + 本次刷新的成功/失败标记，
+// 让前端按结果提示，而不是无条件弹「统计已刷新」。
 export const refreshStats = asyncHandler(async (req, res) => {
   const items = await refreshNavigationStats();
-  res.json(items);
+  res.json({ items, stats: getNavigationStatsMeta() });
 });

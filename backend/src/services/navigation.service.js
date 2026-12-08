@@ -28,6 +28,14 @@ function normalizeHost(host) {
 // 并发调用合并为一次，避免重复把所有实例的种子全量拉一遍。
 let statsRefreshPromise = null;
 
+// 最近一次刷新的元信息：让前端区分「完整刷新 / 部分实例失败 / 全部实例失败」，
+// 不再把所有实例不可达伪装成一份全 0 的「成功统计」。
+let lastRefreshMeta = { partial: false, allFailed: false, errors: [], updatedAt: 0 };
+
+export function getNavigationStatsMeta() {
+  return { ...lastRefreshMeta, errors: [...lastRefreshMeta.errors] };
+}
+
 export async function refreshNavigationStats() {
   if (statsRefreshPromise) return statsRefreshPromise;
   statsRefreshPromise = doRefreshNavigationStats()
@@ -71,10 +79,13 @@ async function doRefreshNavigationStats() {
     }
   }
 
+  let successCount = 0;
+  const failed = [];
   for (const inst of instances) {
     try {
       // 复用聚合层的全量种子缓存，避免同一批种子被重复拉取
       const torrents = await aggregateService.getTorrentsWithCache(inst);
+      successCount++;
 
       for (const torrent of torrents) {
         const trackerHost = extractHost(torrent.tracker);
@@ -92,17 +103,29 @@ async function doRefreshNavigationStats() {
       }
     } catch (e) {
       console.warn(`刷新导航统计失败，实例 ${inst.name}: ${e.message}`);
+      failed.push({ instanceId: inst.id, instanceName: inst.name, message: e.message || '未知错误' });
     }
   }
 
-  // 更新内存缓存，并移除已不存在的导航项条目
-  statsCache.clear();
-  for (const [id, stat] of newStats.entries()) {
-    statsCache.set(id, {
-      ...stat,
-      updatedAt: Date.now(),
-    });
+  const allFailed = instances.length > 0 && successCount === 0;
+  // 所有实例都不可达时绝不覆盖缓存：旧实现 statsCache.clear() + 全 0 + updatedAt
+  // 会让页面「刷新成功」出一份空的假统计，上一次的有效数据也随之永久丢失。
+  if (!allFailed) {
+    // 更新内存缓存，并移除已不存在的导航项条目
+    statsCache.clear();
+    for (const [id, stat] of newStats.entries()) {
+      statsCache.set(id, {
+        ...stat,
+        updatedAt: Date.now(),
+      });
+    }
   }
+  lastRefreshMeta = {
+    partial: failed.length > 0,
+    allFailed,
+    errors: failed,
+    updatedAt: allFailed ? lastRefreshMeta.updatedAt : Date.now(),
+  };
 
   return getNavigationWithStats();
 }

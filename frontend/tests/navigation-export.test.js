@@ -5,11 +5,14 @@ vi.mock('../src/api/http.js', () => ({
 }));
 
 import http from '../src/api/http.js';
-import { importNavigationConfig } from '../src/api/navigation.js';
+import { importNavigationConfig, updateNavigation, deleteNavigation } from '../src/api/navigation.js';
 import {
   buildConfigExport,
   buildDataExport,
   toConfigItem,
+  safeExternalUrl,
+  extractImportItems,
+  MAX_IMPORT_SIZE,
 } from '../src/utils/navigation-export.js';
 
 const raw = {
@@ -96,5 +99,41 @@ describe('导航导入接口', () => {
     const payload = [{ name: 'demo', domains: ['https://example.com'] }];
     await importNavigationConfig(payload);
     expect(http.post).toHaveBeenCalledWith('/navigation/import', payload);
+  });
+
+  it('更新/删除对 id 做路径编码', async () => {
+    await updateNavigation('id/1', { name: 'x' });
+    await deleteNavigation('id/1');
+    expect(http.put).toHaveBeenCalledWith('/navigation/id%2F1', { name: 'x' });
+    expect(http.delete).toHaveBeenCalledWith('/navigation/id%2F1');
+  });
+});
+
+describe('导航外链与导入校验', () => {
+  it('外链只放行 http/https，裸域名补 https', () => {
+    expect(safeExternalUrl('example.com')).toBe('https://example.com/');
+    expect(safeExternalUrl('http://example.com')).toBe('http://example.com/');
+    expect(safeExternalUrl('https://example.com/path?q=1')).toBe('https://example.com/path?q=1');
+    for (const bad of [
+      'javascript://alert(1)',
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'file:///etc/passwd',
+      'https://u:p@example.com',
+      '',
+    ]) {
+      expect(safeExternalUrl(bad)).toBeNull();
+    }
+  });
+
+  it('导入预览识别包装对象并限制 5MB', () => {
+    const items = [{ name: 'a', domains: ['https://a.com'] }];
+    expect(extractImportItems(items)).toBe(items);
+    for (const key of ['config', 'items', 'data', 'navigation']) {
+      expect(extractImportItems({ [key]: items })).toBe(items);
+    }
+    expect(extractImportItems({ foo: 1 })).toBeNull();
+    expect(extractImportItems(null)).toBeNull();
+    expect(MAX_IMPORT_SIZE).toBe(5 * 1024 * 1024);
   });
 });

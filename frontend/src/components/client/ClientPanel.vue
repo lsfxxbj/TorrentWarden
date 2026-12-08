@@ -69,8 +69,9 @@ const refreshing = ref(false);
 async function handleRefreshInstancesStatus() {
   refreshing.value = true;
   try {
-    await instancesStore.refreshInstancesStatus();
-    ElMessage.success('实例状态已更新');
+    const result = await instancesStore.refreshInstancesStatus();
+    // 失败时拦截器已提示具体错误，这里只避免误报「状态已更新」
+    if (result?.ok !== false) ElMessage.success('实例状态已更新');
   } catch (e) {
     // 错误已由拦截器处理
   } finally {

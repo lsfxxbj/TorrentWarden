@@ -37,7 +37,12 @@ app.use('/api', routes);
 
 // 前端静态文件目录：优先使用环境变量，否则默认为 backend/frontend/dist
 const frontendDist = process.env.FRONTEND_DIST || path.resolve(__dirname, '../../frontend/dist');
-app.use(express.static(frontendDist));
+app.use(express.static(frontendDist, {
+  // 入口 HTML 必须禁止缓存，避免发版后浏览器继续引用旧版本的静态资源
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-store');
+  },
+}));
 
 // SPA 回退：所有非 /api 和非 /icons 的 GET 请求返回 index.html
 app.get('*', (req, res, next) => {
@@ -53,7 +58,7 @@ app.get('*', (req, res, next) => {
         hint: '开发模式请访问 http://localhost:5173；生产模式请设置环境变量 FRONTEND_DIST 指向前端构建目录',
       });
     } else {
-      res.sendFile(indexPath);
+      res.sendFile(indexPath, { headers: { 'Cache-Control': 'no-store' } });
     }
   });
 });

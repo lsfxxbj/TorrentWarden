@@ -1,7 +1,12 @@
 import instanceModel from '../models/instance.model.js';
 import clientFactory from './client.factory.js';
 import { CLIENT_TYPES } from '../constants.js';
-import { validateTorrentLinks } from '../utils/url-guard.js';
+import { validateTorrentLinksAsync, validateTrackerUrl } from '../utils/url-guard.js';
+import { aggregateService } from './aggregate.service.js';
+
+// 种子链接的默认出站策略：严格模式（false）会拒绝解析到内网/保留地址的 http(s) 链接，
+// 防止把下载请求引到云元数据。下载器与源站都在内网时设 ALLOW_PRIVATE_OUTBOUND=true 放宽。
+const ALLOW_PRIVATE_OUTBOUND = /^(1|true|yes)$/i.test(process.env.ALLOW_PRIVATE_OUTBOUND || '');
 
 // ==================== 辅助函数 ====================
 
@@ -68,6 +73,24 @@ async function withClient(instanceId, fn) {
   const instance = getInstanceOrThrow(instanceId);
   const client = clientFactory.getClient(instance);
   return fn(client);
+}
+
+// 种子写操作成功后必须让聚合缓存（仪表盘统计 / Tracker 统计 / 辅种 / 导航统计）
+// 立即失效，否则 TTL 内页面仍显示写操作之前的旧数据。返回值原样透传，
+// 保持分类 / 标签等方法既有的返回契约。
+async function withClientWrite(instanceId, fn) {
+  const result = await withClient(instanceId, fn);
+  aggregateService.invalidateInstanceCache(instanceId);
+  return result;
+}
+
+// 分类 / 标签名来自用户输入或 URL 路径段，统一做类型、长度与控制字符校验，
+// 避免把对象、超长字符串或带 CR/LF 的值透传给下载器。
+function validateName(value, label = '名称') {
+  if (!value || typeof value !== 'string') throw badRequest(`${label}不能为空`);
+  if (value.length > 100) throw badRequest(`${label}过长`);
+  if (/[\r\n\0]/.test(value)) throw badRequest(`${label}包含非法字符`);
+  return value;
 }
 
 // 可选的根目录白名单（逗号分隔）。设置后 savePath 必须落在其中之一；
@@ -188,7 +211,12 @@ const torrentService = {
 
   async performAction(instanceId, action, hashes, deleteData) {
     validateAction(action, hashes);
-    await withClient(instanceId, (client) => client.action(action, hashes, !!deleteData));
+    // deleteData 只接受布尔值：字符串 "false" / "0" 经 !! 转换会变成 true，
+    // 导致删除种子时连带删除磁盘上的下载文件（不可逆）。
+    if (deleteData !== undefined && deleteData !== null && typeof deleteData !== 'boolean') {
+      throw badRequest('deleteData 必须是布尔值');
+    }
+    await withClientWrite(instanceId, (client) => client.action(action, hashes, deleteData === true));
     return { ok: true };
   },
 
@@ -205,9 +233,15 @@ const torrentService = {
     if (savePath && !isValidSavePath(savePath)) {
       throw badRequest('保存路径不合法或不在允许的根目录内');
     }
-    // 只允许 magnet / http / https，避免把任意协议或带凭据的链接交给下载器
-    const safeUrls = urls ? validateTorrentLinks(urls) : undefined;
-    await withClient(instanceId, (client) =>
+    // 只允许 magnet / http / https，并逐条做出站目标校验（userinfo、控制字符、
+    // 以及经 DNS 解析后指向内网/云元数据的域名）。校验失败必须返回 400 而非 500。
+    let safeUrls;
+    try {
+      safeUrls = urls ? await validateTorrentLinksAsync(urls, { allowPrivate: ALLOW_PRIVATE_OUTBOUND }) : undefined;
+    } catch (e) {
+      throw badRequest(e.message);
+    }
+    await withClientWrite(instanceId, (client) =>
       client.addTorrent({ urls: safeUrls, fileBuffer, savePath })
     );
     return { ok: true };
@@ -219,7 +253,7 @@ const torrentService = {
     if (!['skip', 'low', 'normal', 'high'].includes(priority)) {
       throw badRequest('无效的优先级');
     }
-    await withClient(instanceId, (client) => client.setFilePriority(hash, fileIndices, priority));
+    await withClientWrite(instanceId, (client) => client.setFilePriority(hash, fileIndices, priority));
     return { ok: true };
   },
 
@@ -227,7 +261,7 @@ const torrentService = {
     validateHash(hash);
     validateFileIndices(fileIndices);
     if (typeof wanted !== 'boolean') throw badRequest('wanted 必须为布尔值');
-    await withClient(instanceId, (client) => client.setFileWanted(hash, fileIndices, wanted));
+    await withClientWrite(instanceId, (client) => client.setFileWanted(hash, fileIndices, wanted));
     return { ok: true };
   },
 
@@ -247,7 +281,7 @@ const torrentService = {
         throw badRequest('wanted 必须为布尔值');
       }
     }
-    await withClient(instanceId, (client) => {
+    await withClientWrite(instanceId, (client) => {
       if (typeof client.setFilesOptions === 'function') {
         return client.setFilesOptions(hash, fileChanges);
       }
@@ -261,7 +295,7 @@ const torrentService = {
     if (!Array.isArray(tags) || !tags.every(t => typeof t === 'string')) {
       throw badRequest('标签必须为字符串数组');
     }
-    await withClient(instanceId, (client) => client.setTags(hash, tags));
+    await withClientWrite(instanceId, (client) => client.setTags(hash, tags));
     return { ok: true };
   },
 
@@ -273,7 +307,7 @@ const torrentService = {
     if (uploadLimit !== undefined && (typeof uploadLimit !== 'number' || uploadLimit < 0)) {
       throw badRequest('上传限速必须为非负数字');
     }
-    await withClient(instanceId, (client) => client.setLimits(hash, downloadLimit, uploadLimit));
+    await withClientWrite(instanceId, (client) => client.setLimits(hash, downloadLimit, uploadLimit));
     return { ok: true };
   },
 
@@ -282,7 +316,7 @@ const torrentService = {
     if (!savePath || typeof savePath !== 'string') throw badRequest('保存路径不能为空');
     if (!isValidSavePath(savePath)) throw badRequest('保存路径不合法或不在允许的根目录内');
     hashes.forEach(validateHash);
-    await withClient(instanceId, (client) => {
+    await withClientWrite(instanceId, (client) => {
       if (typeof client.moveTorrents !== 'function') throw badRequest('客户端不支持移动种子');
       return client.moveTorrents(hashes, savePath);
     });
@@ -291,11 +325,21 @@ const torrentService = {
 
   async replaceTrackers(instanceId, hashes, oldTracker, newTracker) {
     if (!Array.isArray(hashes) || hashes.length === 0) throw badRequest('请选择要修改的种子');
-    if (!newTracker || typeof newTracker !== 'string') throw badRequest('新 tracker 地址不能为空');
     hashes.forEach(validateHash);
-    await withClient(instanceId, (client) => {
+    // oldTracker 原先完全不校验、newTracker 含 CR/LF 会向 Transmission 的 tracker_list
+    // 或 qB 的 urls 参数注入额外 tracker 条目；两者统一走 URL + 控制字符校验。
+    let safeOld;
+    let safeNew;
+    try {
+      safeNew = validateTrackerUrl(newTracker, '新 tracker 地址');
+      safeOld = (oldTracker === undefined || oldTracker === null || oldTracker === '')
+        ? '' : validateTrackerUrl(oldTracker, '旧 tracker 地址');
+    } catch (e) {
+      throw badRequest(e.message);
+    }
+    await withClientWrite(instanceId, (client) => {
       if (typeof client.replaceTrackers !== 'function') throw badRequest('客户端不支持替换 tracker');
-      return client.replaceTrackers(hashes, oldTracker, newTracker);
+      return client.replaceTrackers(hashes, safeOld, safeNew);
     });
     return { ok: true };
   },
@@ -308,24 +352,33 @@ const torrentService = {
   },
 
   async createCategory(instanceId, name, savePath) {
-    if (!name) throw badRequest('分类名不能为空');
-    return withClient(instanceId, (client) => {
+    validateName(name, '分类名');
+    // createCategory 会把 savePath 直接交给下载器，必须复用 addTorrent / moveTorrents
+    // 的保存路径白名单校验，否则可借此绕过 ALLOWED_SAVE_ROOTS 写入任意目录。
+    if (savePath !== undefined && savePath !== null && typeof savePath !== 'string') {
+      throw badRequest('保存路径格式无效');
+    }
+    if (savePath && !isValidSavePath(savePath)) {
+      throw badRequest('保存路径不合法或不在允许的根目录内');
+    }
+    return withClientWrite(instanceId, (client) => {
       if (typeof client.createCategory !== 'function') throw badRequest('客户端不支持创建分类');
       return client.createCategory(name, savePath);
     });
   },
 
   async renameCategory(instanceId, oldName, newName) {
-    if (!oldName || !newName) throw badRequest('分类名不能为空');
-    return withClient(instanceId, (client) => {
+    validateName(oldName, '原分类名');
+    validateName(newName, '新分类名');
+    return withClientWrite(instanceId, (client) => {
       if (typeof client.renameCategory !== 'function') throw badRequest('客户端不支持重命名分类');
       return client.renameCategory(oldName, newName);
     });
   },
 
   async deleteCategory(instanceId, name) {
-    if (!name) throw badRequest('分类名不能为空');
-    return withClient(instanceId, (client) => {
+    validateName(name, '分类名');
+    return withClientWrite(instanceId, (client) => {
       if (typeof client.deleteCategory !== 'function') throw badRequest('客户端不支持删除分类');
       return client.deleteCategory(name);
     });
@@ -339,24 +392,25 @@ const torrentService = {
   },
 
   async createTag(instanceId, name) {
-    if (!name) throw badRequest('标签名不能为空');
-    return withClient(instanceId, (client) => {
+    validateName(name, '标签名');
+    return withClientWrite(instanceId, (client) => {
       if (typeof client.createTag !== 'function') throw badRequest('客户端不支持创建标签');
       return client.createTag(name);
     });
   },
 
   async renameTag(instanceId, oldName, newName) {
-    if (!oldName || !newName) throw badRequest('标签名不能为空');
-    return withClient(instanceId, (client) => {
+    validateName(oldName, '原标签名');
+    validateName(newName, '新标签名');
+    return withClientWrite(instanceId, (client) => {
       if (typeof client.renameTag !== 'function') throw badRequest('客户端不支持重命名标签');
       return client.renameTag(oldName, newName);
     });
   },
 
   async deleteTag(instanceId, name) {
-    if (!name) throw badRequest('标签名不能为空');
-    return withClient(instanceId, (client) => {
+    validateName(name, '标签名');
+    return withClientWrite(instanceId, (client) => {
       if (typeof client.deleteTag !== 'function') throw badRequest('客户端不支持删除标签');
       return client.deleteTag(name);
     });
